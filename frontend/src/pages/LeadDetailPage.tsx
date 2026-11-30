@@ -1,0 +1,205 @@
+﻿import { FormEvent, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { api } from "../services/api";
+import { Interaccion, InteraccionTipo, Lead, LeadEstado } from "../types";
+
+export function LeadDetailPage() {
+  const { id } = useParams();
+  const leadId = Number(id);
+
+  const [lead, setLead] = useState<Lead | null>(null);
+  const [interacciones, setInteracciones] = useState<Interaccion[]>([]);
+  const [nuevoEstado, setNuevoEstado] = useState<LeadEstado>("nuevo");
+  const [statusMsg, setStatusMsg] = useState("");
+
+  const [tipo, setTipo] = useState<InteraccionTipo>("whatsapp");
+  const [nota, setNota] = useState("");
+  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 16));
+  const [interError, setInterError] = useState("");
+
+  useEffect(() => {
+    Promise.all([api.getLeadById(leadId), api.getInteracciones(leadId)]).then(
+      ([leadData, interData]) => {
+        setLead(leadData);
+        setNuevoEstado(leadData.estado);
+        setInteracciones(interData);
+      }
+    );
+  }, [leadId]);
+
+  const handleEstadoChange = async () => {
+    if (!lead) return;
+    const updated = await api.updateLeadEstado(lead.id, nuevoEstado);
+    setLead(updated);
+    setStatusMsg(`Estado actualizado a "${updated.estado}".`);
+    setTimeout(() => setStatusMsg(""), 3000);
+  };
+
+  const handleAddInteraccion = async (e: FormEvent) => {
+    e.preventDefault();
+    setInterError("");
+    if (!nota.trim()) {
+      setInterError("Escribe una nota para registrar la interacción.");
+      return;
+    }
+    const created = await api.createInteraccion(leadId, {
+      tipo,
+      nota: nota.trim(),
+      fecha: new Date(fecha).toISOString(),
+    });
+    setInteracciones((prev) => [created, ...prev]);
+    setNota("");
+  };
+
+  if (!lead) {
+    return <p className="subtitle">Cargando detalle del lead...</p>;
+  }
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1>{lead.nombre}</h1>
+          <p className="subtitle">Lead #{lead.id} — {lead.interes}</p>
+        </div>
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <Link to={`/leads/${lead.id}/editar`} className="btn btn-secondary">
+            Editar datos
+          </Link>
+          <Link to="/leads" className="btn btn-secondary">
+            Volver
+          </Link>
+        </div>
+      </div>
+
+      {statusMsg && <div className="alert-success">{statusMsg}</div>}
+
+      <div className="detail-grid">
+        <div className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <h2 style={{ fontSize: "1.1rem", color: "var(--navy)" }}>Datos del Lead</h2>
+            <span className={`badge badge-${lead.estado}`}>{lead.estado}</span>
+          </div>
+
+          <div className="info-list">
+            <div className="info-item">
+              <span>Correo electrónico</span>
+              <strong>{lead.correo}</strong>
+            </div>
+            <div className="info-item">
+              <span>Teléfono / WhatsApp</span>
+              <strong>{lead.telefono}</strong>
+            </div>
+            <div className="info-item">
+              <span>Fuente</span>
+              <strong style={{ textTransform: "capitalize" }}>{lead.fuente}</strong>
+            </div>
+            <div className="info-item">
+              <span>Asignado a</span>
+              <strong>{lead.asignado_a || "Sin asignar"}</strong>
+            </div>
+            <div className="info-item" style={{ gridColumn: "1 / -1" }}>
+              <span>Interés comercial</span>
+              <strong>{lead.interes}</strong>
+            </div>
+            <div className="info-item" style={{ gridColumn: "1 / -1" }}>
+              <span>Mensaje</span>
+              <strong>{lead.mensaje || "Sin observaciones adicionales."}</strong>
+            </div>
+          </div>
+
+          <div className="status-box">
+            <label htmlFor="estado-select" style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+              Cambiar estado del pipeline:
+            </label>
+            <select
+              id="estado-select"
+              style={{ width: "auto", minWidth: "155px" }}
+              value={nuevoEstado}
+              onChange={(e) => setNuevoEstado(e.target.value as LeadEstado)}
+            >
+              <option value="nuevo">Nuevo</option>
+              <option value="contactado">Contactado</option>
+              <option value="cotizado">Cotizado</option>
+              <option value="ganado">Ganado</option>
+              <option value="perdido">Perdido</option>
+            </select>
+            <button type="button" className="btn btn-primary" onClick={handleEstadoChange}>
+              Actualizar estado
+            </button>
+          </div>
+        </div>
+
+        <div className="card">
+          <h2 style={{ fontSize: "1.1rem", color: "var(--navy)", marginBottom: "0.85rem" }}>
+            Seguimiento e Interacciones ({interacciones.length})
+          </h2>
+
+          {interError && <div className="alert-error">{interError}</div>}
+
+          <form onSubmit={handleAddInteraccion} style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+              <div className="form-group">
+                <label htmlFor="tipo">Canal</label>
+                <select
+                  id="tipo"
+                  value={tipo}
+                  onChange={(e) => setTipo(e.target.value as InteraccionTipo)}
+                >
+                  <option value="whatsapp">WhatsApp</option>
+                  <option value="llamada">Llamada</option>
+                  <option value="correo">Correo</option>
+                  <option value="reunion">Reunión</option>
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="fecha">Fecha y hora</label>
+                <input
+                  id="fecha"
+                  type="datetime-local"
+                  value={fecha}
+                  onChange={(e) => setFecha(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="nota">Nota de seguimiento</label>
+              <textarea
+                id="nota"
+                rows={2}
+                placeholder="Ej. Se envió cotización de envío aéreo y dirección de bodega en Miami."
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+              />
+            </div>
+
+            <button type="submit" className="btn btn-primary" style={{ alignSelf: "flex-end" }}>
+              + Registrar interacción
+            </button>
+          </form>
+
+          <div className="timeline">
+            {interacciones.length === 0 ? (
+              <p className="subtitle">Aún no hay interacciones registradas para este lead.</p>
+            ) : (
+              interacciones.map((item) => (
+                <div key={item.id} className="timeline-item">
+                  <div className="timeline-meta">
+                    <strong style={{ textTransform: "capitalize", color: "var(--navy)" }}>
+                      {item.tipo}
+                    </strong>
+                    <span>
+                      {new Date(item.fecha).toLocaleString("es-NI")} · por {item.registrado_por}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: "0.9rem" }}>{item.nota}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
