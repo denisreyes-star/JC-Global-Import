@@ -1,0 +1,159 @@
+{
+  "info": {
+    "name": "JC Global Import CRM - Semana 4",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "CP-01 Iniciar sesion credenciales validas",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 200', function () { pm.response.to.have.status(200); });",
+              "var json = pm.response.json();",
+              "pm.test('Devuelve token JWT access', function () { pm.expect(json).to.have.property('access'); });",
+              "pm.collectionVariables.set('token', json.access);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"vendedor1\", \"password\": \"Vendedor123!\"}"
+        },
+        "url": "{{base_url}}/api/auth/token/"
+      }
+    },
+    {
+      "name": "CP-02 Iniciar sesion contrasena incorrecta",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 401', function () { pm.response.to.have.status(401); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"vendedor1\", \"password\": \"ClaveIncorrecta\"}"
+        },
+        "url": "{{base_url}}/api/auth/token/"
+      }
+    },
+    {
+      "name": "CP-03 Listar leads sin token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 401 sin token', function () { pm.response.to.have.status(401); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/leads/"
+      }
+    },
+    {
+      "name": "CP-04 Registrar lead valido con token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 201', function () { pm.response.to.have.status(201); });",
+              "var json = pm.response.json();",
+              "pm.test('Estado inicial es nuevo', function () { pm.expect(json.estado).to.eql('nuevo'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"nombre\": \"Carlos Mendoza\", \"correo\": \"carlos.mendoza@correo.com\", \"telefono\": \"88451230\", \"interes\": \"Casillero aereo Amazon\", \"mensaje\": \"Quiero importar repuestos a Leon\", \"fuente\": \"instagram\"}"
+        },
+        "url": "{{base_url}}/api/leads/"
+      }
+    },
+    {
+      "name": "CP-05 Registrar lead sin correo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 400', function () { pm.response.to.have.status(400); });",
+              "var json = pm.response.json();",
+              "pm.test('Incluye error en campo correo', function () { pm.expect(json).to.have.property('correo'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"nombre\": \"Lead Sin Correo\", \"telefono\": \"88112233\", \"interes\": \"Carga maritima\", \"fuente\": \"whatsapp\"}"
+        },
+        "url": "{{base_url}}/api/leads/"
+      }
+    },
+    {
+      "name": "CP-06 Filtrar leads por estado",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 200', function () { pm.response.to.have.status(200); });",
+              "var json = pm.response.json();",
+              "pm.test('Todos los leads devueltos tienen estado nuevo', function () { pm.expect(json.length).to.be.above(0); pm.expect(json.every(function(l) { return l.estado === 'nuevo'; })).to.be.true; });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "url": "{{base_url}}/api/leads/?estado=nuevo"
+      }
+    }
+  ]
+}
