@@ -1,3 +1,206 @@
-from django.test import TestCase
+from django.contrib.auth.models import User
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
 
-# Create your tests here.
+from .models import Interaccion, Lead
+
+
+class CrmApiTestCase(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.vendedor = User.objects.create_user("vendedor1", password="Vendedor123!")
+        cls.lead = Lead.objects.create(
+            nombre="Maria Lopez",
+            correo="maria@example.com",
+            telefono="88887777",
+            interes="Casillero Miami",
+            fuente="instagram",
+        )
+
+    def setUp(self):
+        self.client.force_authenticate(self.vendedor)
+
+
+class LeadEstadoTests(CrmApiTestCase):
+    def url(self, pk=None):
+        return reverse("lead_estado", args=[pk or self.lead.pk])
+
+    def test_cambia_estado_y_devuelve_lead(self):
+        resp = self.client.patch(self.url(), {"estado": "ganado"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["estado"], "ganado")
+        self.assertEqual(resp.data["id"], self.lead.pk)
+        self.lead.refresh_from_db()
+        self.assertEqual(self.lead.estado, "ganado")
+
+    def test_estado_invalido_devuelve_400(self):
+        resp = self.client.patch(self.url(), {"estado": "inexistente"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("estado", resp.data)
+
+    def test_estado_faltante_devuelve_400(self):
+        resp = self.client.patch(self.url(), {}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_lead_inexistente_devuelve_404(self):
+        resp = self.client.patch(self.url(99999), {"estado": "ganado"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_requiere_autenticacion(self):
+        self.client.force_authenticate(None)
+        resp = self.client.patch(self.url(), {"estado": "ganado"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class InteraccionTests(CrmApiTestCase):
+    def url(self, pk=None):
+        return reverse("lead_interacciones", args=[pk or self.lead.pk])
+
+    def test_crea_interaccion_con_usuario_autenticado(self):
+        payload = {
+            "tipo": "whatsapp",
+            "nota": "Se envio cotizacion",
+            "fecha": "2026-12-01T10:30:00Z",
+        }
+        resp = self.client.post(self.url(), payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp.data["registrado_por"], "vendedor1")
+        self.assertEqual(resp.data["lead"], self.lead.pk)
+        self.assertEqual(resp.data["tipo"], "whatsapp")
+        self.assertEqual(Interaccion.objects.filter(lead=self.lead).count(), 1)
+
+    def test_ignora_registrado_por_y_lead_enviados_por_el_cliente(self):
+        otro = Lead.objects.create(
+            nombre="Otro",
+            correo="otro@example.com",
+            telefono="1",
+            interes="x",
+            fuente="otro",
+        )
+        payload = {
+            "tipo": "llamada",
+            "nota": "Llamada de seguimiento",
+            "registrado_por": "admin",
+            "lead": otro.pk,
+        }
+        resp = self.client.post(self.url(), payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp.data["registrado_por"], "vendedor1")
+        self.assertEqual(resp.data["lead"], self.lead.pk)
+
+    def test_fecha_opcional_usa_hora_actual(self):
+        resp = self.client.post(
+            self.url(), {"tipo": "correo", "nota": "Correo enviado"}, format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertIsNotNone(resp.data["fecha"])
+
+    def test_tipo_invalido_y_nota_vacia_devuelven_400(self):
+        resp = self.client.post(self.url(), {"tipo": "sms", "nota": "x"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        resp = self.client.post(self.url(), {"tipo": "correo", "nota": "  "}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_lista_solo_las_del_lead_ordenadas_por_fecha_desc(self):
+        otro = Lead.objects.create(
+            nombre="Otro",
+            correo="otro@example.com",
+            telefono="1",
+            interes="x",
+            fuente="otro",
+        )
+        self.client.post(
+            self.url(),
+            {"tipo": "llamada", "nota": "primera", "fecha": "2026-11-01T10:00:00Z"},
+            format="json",
+        )
+        self.client.post(
+            self.url(),
+            {"tipo": "correo", "nota": "segunda", "fecha": "2026-11-02T10:00:00Z"},
+            format="json",
+        )
+        self.client.post(
+            self.url(otro.pk),
+            {"tipo": "reunion", "nota": "de otro lead"},
+            format="json",
+        )
+        resp = self.client.get(self.url())
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual([i["nota"] for i in resp.data], ["segunda", "primera"])
+
+    def test_lead_inexistente_devuelve_404(self):
+        self.assertEqual(self.client.get(self.url(99999)).status_code, 404)
+        resp = self.client.post(
+            self.url(99999), {"tipo": "correo", "nota": "x"}, format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class MetricasTests(CrmApiTestCase):
+    url = "/api/metricas/"
+
+    def test_sin_leads_devuelve_ceros_con_todas_las_claves(self):
+        Lead.objects.all().delete()
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["total_leads"], 0)
+        self.assertEqual(resp.data["tasa_conversion"], 0)
+        self.assertEqual(
+            set(resp.data["por_estado"]),
+            {"nuevo", "contactado", "cotizado", "ganado", "perdido"},
+        )
+        self.assertEqual(
+            set(resp.data["por_fuente"]),
+            {"landing", "instagram", "facebook", "whatsapp", "referido", "otro"},
+        )
+
+    def test_calcula_totales_agrupaciones_y_conversion(self):
+        # El lead de setUpTestData es "nuevo"/"instagram".
+        datos = [
+            ("ganado", "landing"),
+            ("ganado", "whatsapp"),
+            ("contactado", "instagram"),
+            ("cotizado", "facebook"),
+            ("perdido", "referido"),
+            ("nuevo", "otro"),
+            ("nuevo", "landing"),
+        ]
+        for i, (estado, fuente) in enumerate(datos):
+            Lead.objects.create(
+                nombre=f"Lead {i}",
+                correo=f"l{i}@example.com",
+                telefono="1",
+                interes="x",
+                fuente=fuente,
+                estado=estado,
+            )
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        d = resp.data
+        self.assertEqual(d["total_leads"], 8)
+        self.assertEqual(d["leads_ganados"], 2)
+        self.assertEqual(d["leads_en_negociacion"], 2)
+        self.assertEqual(d["tasa_conversion"], 25.0)
+        self.assertEqual(
+            d["por_estado"],
+            {"nuevo": 3, "contactado": 1, "cotizado": 1, "ganado": 2, "perdido": 1},
+        )
+        self.assertEqual(d["por_fuente"]["landing"], 2)
+        self.assertEqual(d["por_fuente"]["instagram"], 2)
+        self.assertEqual(d["por_fuente"]["facebook"], 1)
+
+    def test_reacciona_al_cambio_de_estado(self):
+        self.assertEqual(self.client.get(self.url).data["por_estado"]["ganado"], 0)
+        self.client.patch(
+            reverse("lead_estado", args=[self.lead.pk]),
+            {"estado": "ganado"},
+            format="json",
+        )
+        d = self.client.get(self.url).data
+        self.assertEqual(d["por_estado"]["ganado"], 1)
+        self.assertEqual(d["tasa_conversion"], 100.0)
+
+    def test_requiere_autenticacion(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(self.url).status_code, 401)

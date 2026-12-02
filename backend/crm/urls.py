@@ -3,9 +3,12 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
     CustomTokenObtainPairView,
+    LeadEstadoView,
+    LeadInteraccionListCreateView,
     LeadListCreateView,
     LeadRetrieveUpdateView,
     health_check,
+    metricas,
 )
 
 urlpatterns = [
@@ -14,4 +17,11 @@ urlpatterns = [
     path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("leads/", LeadListCreateView.as_view(), name="lead_list_create"),
     path("leads/<int:pk>/", LeadRetrieveUpdateView.as_view(), name="lead_detail_update"),
+    path("leads/<int:pk>/estado/", LeadEstadoView.as_view(), name="lead_estado"),
+    path(
+        "leads/<int:pk>/interacciones/",
+        LeadInteraccionListCreateView.as_view(),
+        name="lead_interacciones",
+    ),
+    path("metricas/", metricas, name="metricas"),
 ]
