@@ -47,15 +47,32 @@ function saveMockInteracciones(items: Interaccion[]): void {
 
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem(TOKEN_KEY);
+  const isAuthRoute = path.startsWith("/auth/");
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string> | undefined),
   };
-  if (token) {
+  if (token && !isAuthRoute) {
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_URL}${path}`, { ...options, headers });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { ...options, headers });
+  } catch {
+    throw new Error(
+      "No se pudo conectar con el servidor. Verifica que el backend esté en línea."
+    );
+  }
+
+  // Sesión vencida o token inválido: limpiar credenciales y volver al login.
+  if (response.status === 401 && token && !isAuthRoute) {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    window.location.assign("/login");
+    throw new Error("Tu sesión expiró. Inicia sesión de nuevo.");
+  }
+
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
     const message =

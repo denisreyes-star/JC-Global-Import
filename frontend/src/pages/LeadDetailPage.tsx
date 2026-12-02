@@ -3,6 +3,14 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../services/api";
 import { Interaccion, InteraccionTipo, Lead, LeadEstado } from "../types";
 
+// El input datetime-local trabaja en hora LOCAL; toISOString() devuelve UTC,
+// por eso se compensa el desfase para no registrar la hora corrida (p. ej. +6 h en Nicaragua).
+function nowForDatetimeLocal(): string {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
+
 export function LeadDetailPage() {
   const { id } = useParams();
   const leadId = Number(id);
@@ -11,28 +19,37 @@ export function LeadDetailPage() {
   const [interacciones, setInteracciones] = useState<Interaccion[]>([]);
   const [nuevoEstado, setNuevoEstado] = useState<LeadEstado>("nuevo");
   const [statusMsg, setStatusMsg] = useState("");
+  const [statusError, setStatusError] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   const [tipo, setTipo] = useState<InteraccionTipo>("whatsapp");
   const [nota, setNota] = useState("");
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 16));
+  const [fecha, setFecha] = useState(nowForDatetimeLocal);
   const [interError, setInterError] = useState("");
 
   useEffect(() => {
-    Promise.all([api.getLeadById(leadId), api.getInteracciones(leadId)]).then(
-      ([leadData, interData]) => {
+    Promise.all([api.getLeadById(leadId), api.getInteracciones(leadId)])
+      .then(([leadData, interData]) => {
         setLead(leadData);
         setNuevoEstado(leadData.estado);
         setInteracciones(interData);
-      }
-    );
+      })
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : "No se pudo cargar el lead.");
+      });
   }, [leadId]);
 
   const handleEstadoChange = async () => {
     if (!lead) return;
-    const updated = await api.updateLeadEstado(lead.id, nuevoEstado);
-    setLead(updated);
-    setStatusMsg(`Estado actualizado a "${updated.estado}".`);
-    setTimeout(() => setStatusMsg(""), 3000);
+    setStatusError("");
+    try {
+      const updated = await api.updateLeadEstado(lead.id, nuevoEstado);
+      setLead(updated);
+      setStatusMsg(`Estado actualizado a "${updated.estado}".`);
+      setTimeout(() => setStatusMsg(""), 3000);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "No se pudo actualizar el estado.");
+    }
   };
 
   const handleAddInteraccion = async (e: FormEvent) => {
@@ -42,14 +59,30 @@ export function LeadDetailPage() {
       setInterError("Escribe una nota para registrar la interacción.");
       return;
     }
-    const created = await api.createInteraccion(leadId, {
-      tipo,
-      nota: nota.trim(),
-      fecha: new Date(fecha).toISOString(),
-    });
-    setInteracciones((prev) => [created, ...prev]);
-    setNota("");
+    try {
+      const created = await api.createInteraccion(leadId, {
+        tipo,
+        nota: nota.trim(),
+        fecha: (fecha ? new Date(fecha) : new Date()).toISOString(),
+      });
+      setInteracciones((prev) => [created, ...prev]);
+      setNota("");
+      setFecha(nowForDatetimeLocal());
+    } catch (err) {
+      setInterError(err instanceof Error ? err.message : "No se pudo registrar la interacción.");
+    }
   };
+
+  if (loadError) {
+    return (
+      <div>
+        <div className="alert-error">{loadError}</div>
+        <Link to="/leads" className="btn btn-secondary">
+          Volver al listado
+        </Link>
+      </div>
+    );
+  }
 
   if (!lead) {
     return <p className="subtitle">Cargando detalle del lead...</p>;
@@ -73,6 +106,7 @@ export function LeadDetailPage() {
       </div>
 
       {statusMsg && <div className="alert-success">{statusMsg}</div>}
+      {statusError && <div className="alert-error">{statusError}</div>}
 
       <div className="detail-grid">
         <div className="card">

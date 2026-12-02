@@ -21,10 +21,20 @@ const FUENTE_COLORS: Record<LeadFuente, string> = {
 
 export function MetricsPage() {
   const [metricas, setMetricas] = useState<Metricas | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    api.getMetricas().then(setMetricas);
+    api
+      .getMetricas()
+      .then(setMetricas)
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "No se pudieron cargar las métricas.");
+      });
   }, []);
+
+  if (error) {
+    return <div className="alert-error">{error}</div>;
+  }
 
   if (!metricas) {
     return <p className="subtitle">Cargando métricas...</p>;

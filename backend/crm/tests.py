@@ -1,4 +1,7 @@
+from io import StringIO
+
 from django.contrib.auth.models import User
+from django.core.management import call_command
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -204,3 +207,80 @@ class MetricasTests(CrmApiTestCase):
     def test_requiere_autenticacion(self):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get(self.url).status_code, 401)
+
+
+class SeedDemoTests(APITestCase):
+    def seed(self, *args):
+        call_command("seed_demo", *args, stdout=StringIO())
+
+    def test_carga_los_datos_esperados(self):
+        self.seed()
+        self.assertEqual(Lead.objects.count(), 15)
+        self.assertEqual(Interaccion.objects.count(), 13)
+        self.assertEqual(Lead.objects.filter(estado="ganado").count(), 3)
+        self.assertEqual(Lead.objects.filter(asignado_a__username="admin").count(), 4)
+
+    def test_es_idempotente(self):
+        self.seed()
+        self.seed()
+        self.assertEqual(Lead.objects.count(), 15)
+        self.assertEqual(Interaccion.objects.count(), 13)
+        self.assertEqual(User.objects.filter(username__in=["admin", "vendedor1"]).count(), 2)
+
+    def test_conserva_las_fechas_historicas(self):
+        self.seed()
+        lead = Lead.objects.get(correo="ana.lopez@correo.com")
+        self.assertTrue(lead.creado_en.isoformat().startswith("2026-11-24T10:30"))
+        self.assertTrue(lead.actualizado_en.isoformat().startswith("2026-11-25T09:15"))
+
+    def test_login_devuelve_rol_de_cada_usuario(self):
+        self.seed()
+        casos = [
+            ("admin", "Admin123!", "Administrador"),
+            ("vendedor1", "Vendedor123!", "Vendedor"),
+        ]
+        for username, password, rol in casos:
+            resp = self.client.post(
+                "/api/auth/token/",
+                {"username": username, "password": password},
+                format="json",
+            )
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(resp.data["user"]["rol"], rol)
+
+    def test_no_cambia_claves_existentes_salvo_que_se_pida(self):
+        User.objects.create_user("vendedor1", password="otra-clave")
+        self.seed()
+        self.assertTrue(User.objects.get(username="vendedor1").check_password("otra-clave"))
+        self.seed("--reset-passwords")
+        self.assertTrue(User.objects.get(username="vendedor1").check_password("Vendedor123!"))
+
+    def test_reset_borra_datos_previos_y_recarga(self):
+        self.seed()
+        Lead.objects.create(
+            nombre="Prueba",
+            correo="prueba@example.com",
+            telefono="1",
+            interes="x",
+            fuente="otro",
+        )
+        self.assertEqual(Lead.objects.count(), 16)
+        self.seed("--reset")
+        self.assertEqual(Lead.objects.count(), 15)
+        self.assertFalse(Lead.objects.filter(correo="prueba@example.com").exists())
+        self.assertEqual(Interaccion.objects.count(), 13)
+
+    def test_metricas_reflejan_los_datos_semilla(self):
+        self.seed()
+        self.client.force_authenticate(User.objects.get(username="vendedor1"))
+        d = self.client.get("/api/metricas/").data
+        self.assertEqual(d["total_leads"], 15)
+        self.assertEqual(
+            d["por_estado"],
+            {"nuevo": 4, "contactado": 3, "cotizado": 3, "ganado": 3, "perdido": 2},
+        )
+        self.assertEqual(
+            d["por_fuente"],
+            {"landing": 4, "instagram": 4, "facebook": 2, "whatsapp": 3, "referido": 1, "otro": 1},
+        )
+        self.assertEqual(d["tasa_conversion"], 20.0)

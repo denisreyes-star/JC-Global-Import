@@ -9,14 +9,22 @@ export function LeadsListPage() {
   const [estado, setEstado] = useState("");
   const [fuente, setFuente] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setError("");
     api
       .getLeads({ q, estado, fuente })
       .then((data) => {
         if (active) setLeads(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setLeads([]);
+          setError(err instanceof Error ? err.message : "No se pudieron cargar los leads.");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -87,6 +95,8 @@ export function LeadsListPage() {
 
         {loading ? (
           <p className="subtitle">Cargando leads...</p>
+        ) : error ? (
+          <div className="alert-error">{error}</div>
         ) : leads.length === 0 ? (
           <p className="subtitle">No se encontraron leads con los filtros aplicados.</p>
         ) : (
