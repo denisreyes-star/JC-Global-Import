@@ -1,6 +1,7 @@
 ﻿import { FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../services/api";
+import { FUENTE_LABEL } from "../labels";
 import { Interaccion, InteraccionTipo, Lead, LeadEstado } from "../types";
 
 // El input datetime-local trabaja en hora LOCAL; toISOString() devuelve UTC,
@@ -9,6 +10,38 @@ function nowForDatetimeLocal(): string {
   const d = new Date();
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return d.toISOString().slice(0, 16);
+}
+
+const RUTA: { estado: LeadEstado; etiqueta: string }[] = [
+  { estado: "nuevo", etiqueta: "Nuevo" },
+  { estado: "contactado", etiqueta: "Contactado" },
+  { estado: "cotizado", etiqueta: "Cotizado" },
+  { estado: "ganado", etiqueta: "Ganado" },
+];
+
+// La ruta del lead: de la primera consulta al cierre. «Perdido» queda fuera de la ruta.
+function Tracker({ estado }: { estado: LeadEstado }) {
+  const actual = RUTA.findIndex((paso) => paso.estado === estado);
+  return (
+    <div className="card tracker-card">
+      <ol className="tracker" aria-label="Avance del lead en el pipeline">
+        {RUTA.map((paso, i) => (
+          <li
+            key={paso.estado}
+            className={i < actual ? "done" : i === actual ? "current" : ""}
+            aria-current={i === actual ? "step" : undefined}
+            style={{ "--i": i } as React.CSSProperties}
+          >
+            <span className="tracker-dot" />
+            {paso.etiqueta}
+          </li>
+        ))}
+      </ol>
+      {estado === "perdido" && (
+        <p className="tracker-note">Seguimiento detenido: este lead está perdido.</p>
+      )}
+    </div>
+  );
 }
 
 export function LeadDetailPage() {
@@ -108,10 +141,12 @@ export function LeadDetailPage() {
       {statusMsg && <div className="alert-success">{statusMsg}</div>}
       {statusError && <div className="alert-error">{statusError}</div>}
 
+      <Tracker estado={lead.estado} />
+
       <div className="detail-grid">
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h2 style={{ fontSize: "1.1rem", color: "var(--navy)" }}>Datos del Lead</h2>
+            <h2 className="card-title">Datos del lead</h2>
             <span className={`badge badge-${lead.estado}`}>{lead.estado}</span>
           </div>
 
@@ -126,7 +161,7 @@ export function LeadDetailPage() {
             </div>
             <div className="info-item">
               <span>Fuente</span>
-              <strong style={{ textTransform: "capitalize" }}>{lead.fuente}</strong>
+              <strong>{FUENTE_LABEL[lead.fuente]}</strong>
             </div>
             <div className="info-item">
               <span>Asignado a</span>
@@ -143,12 +178,9 @@ export function LeadDetailPage() {
           </div>
 
           <div className="status-box">
-            <label htmlFor="estado-select" style={{ fontSize: "0.85rem", fontWeight: 600 }}>
-              Cambiar estado del pipeline:
-            </label>
+            <label htmlFor="estado-select">Cambiar estado</label>
             <select
               id="estado-select"
-              style={{ width: "auto", minWidth: "155px" }}
               value={nuevoEstado}
               onChange={(e) => setNuevoEstado(e.target.value as LeadEstado)}
             >
@@ -165,14 +197,14 @@ export function LeadDetailPage() {
         </div>
 
         <div className="card">
-          <h2 style={{ fontSize: "1.1rem", color: "var(--navy)", marginBottom: "0.85rem" }}>
-            Seguimiento e Interacciones ({interacciones.length})
+          <h2 className="card-title" style={{ marginBottom: "1rem" }}>
+            Interacciones ({interacciones.length})
           </h2>
 
           {interError && <div className="alert-error">{interError}</div>}
 
           <form onSubmit={handleAddInteraccion} style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+            <div className="field-pair">
               <div className="form-group">
                 <label htmlFor="tipo">Canal</label>
                 <select
@@ -209,7 +241,7 @@ export function LeadDetailPage() {
             </div>
 
             <button type="submit" className="btn btn-primary" style={{ alignSelf: "flex-end" }}>
-              + Registrar interacción
+              Registrar interacción
             </button>
           </form>
 
@@ -220,14 +252,11 @@ export function LeadDetailPage() {
               interacciones.map((item) => (
                 <div key={item.id} className="timeline-item">
                   <div className="timeline-meta">
-                    <strong style={{ textTransform: "capitalize", color: "var(--navy)" }}>
-                      {item.tipo}
-                    </strong>
-                    <span>
-                      {new Date(item.fecha).toLocaleString("es-NI")} · por {item.registrado_por}
-                    </span>
+                    <strong>{item.tipo}</strong>
+                    <span>{new Date(item.fecha).toLocaleString("es-NI")}</span>
                   </div>
-                  <p style={{ fontSize: "0.9rem" }}>{item.nota}</p>
+                  <p className="timeline-note">{item.nota}</p>
+                  <span className="timeline-by">Registrado por {item.registrado_por}</span>
                 </div>
               ))
             )}

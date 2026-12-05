@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
+import { FUENTE_LABEL } from "../labels";
 import { Lead } from "../types";
 
 export function LeadsListPage() {
@@ -45,13 +46,13 @@ export function LeadsListPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1>Listado de Leads</h1>
+          <h1>Leads</h1>
           <p className="subtitle">
             Mostrando {leads.length} prospecto{leads.length === 1 ? "" : "s"}
           </p>
         </div>
         <Link to="/leads/nuevo" className="btn btn-primary">
-          + Registrar Lead
+          Registrar lead
         </Link>
       </div>
 
@@ -124,15 +125,15 @@ export function LeadsListPage() {
                       </td>
                       <td>{lead.interes}</td>
                       <td>
-                        <span className="badge badge-source">{lead.fuente}</span>
+                        <span className="badge badge-source">{FUENTE_LABEL[lead.fuente]}</span>
                       </td>
                       <td>
                         <span className={`badge badge-${lead.estado}`}>{lead.estado}</span>
                       </td>
-                      <td>{formatDate(lead.creado_en)}</td>
+                      <td className="nowrap">{formatDate(lead.creado_en)}</td>
                       <td>
                         <div className="actions-cell">
-                          <Link to={`/leads/${lead.id}`} className="btn btn-primary btn-sm">
+                          <Link to={`/leads/${lead.id}`} className="btn btn-soft btn-sm">
                             Detalle
                           </Link>
                           <Link to={`/leads/${lead.id}/editar`} className="btn btn-secondary btn-sm">
@@ -157,11 +158,11 @@ export function LeadsListPage() {
                     {lead.interes}
                   </p>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.8rem", marginBottom: "0.65rem" }}>
-                    <span className="badge badge-source">{lead.fuente}</span>
+                    <span className="badge badge-source">{FUENTE_LABEL[lead.fuente]}</span>
                     <span className="subtitle">{formatDate(lead.creado_en)}</span>
                   </div>
                   <div className="actions-cell">
-                    <Link to={`/leads/${lead.id}`} className="btn btn-primary btn-sm" style={{ flex: 1 }}>
+                    <Link to={`/leads/${lead.id}`} className="btn btn-soft btn-sm" style={{ flex: 1 }}>
                       Ver detalle
                     </Link>
                     <Link to={`/leads/${lead.id}/editar`} className="btn btn-secondary btn-sm" style={{ flex: 1 }}>

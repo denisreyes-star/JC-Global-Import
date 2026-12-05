@@ -1,23 +1,19 @@
 ﻿import { useEffect, useState } from "react";
 import { api } from "../services/api";
+import { FUENTE_LABEL } from "../labels";
 import { LeadEstado, LeadFuente, Metricas } from "../types";
 
+// Los mismos colores que las etiquetas de estado del listado.
 const ESTADO_COLORS: Record<LeadEstado, string> = {
-  nuevo: "#2563eb",
-  contactado: "#d97706",
-  cotizado: "#4f46e5",
-  ganado: "#16a34a",
-  perdido: "#dc2626",
+  nuevo: "#2f7fd0",
+  contactado: "#e39a00",
+  cotizado: "#6f63e0",
+  ganado: "#1e9e5e",
+  perdido: "#d2493f",
 };
 
-const FUENTE_COLORS: Record<LeadFuente, string> = {
-  landing: "#0f2a4a",
-  instagram: "#db2777",
-  facebook: "#2563eb",
-  whatsapp: "#16a34a",
-  referido: "#7c3aed",
-  otro: "#64748b",
-};
+// Las fuentes se comparan por cantidad, no por categoría: un solo color.
+const FUENTE_COLOR = "#1558a8";
 
 export function MetricsPage() {
   const [metricas, setMetricas] = useState<Metricas | null>(null);
@@ -41,7 +37,9 @@ export function MetricsPage() {
   }
 
   const estadosEntries = Object.entries(metricas.por_estado) as [LeadEstado, number][];
-  const fuentesEntries = Object.entries(metricas.por_fuente) as [LeadFuente, number][];
+  const fuentesEntries = (Object.entries(metricas.por_fuente) as [LeadFuente, number][]).sort(
+    (a, b) => b[1] - a[1]
+  );
   const maxEstado = Math.max(...estadosEntries.map(([, v]) => v), 1);
   const maxFuente = Math.max(...fuentesEntries.map(([, v]) => v), 1);
 
@@ -49,40 +47,36 @@ export function MetricsPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1>Panel de Métricas</h1>
+          <h1>Métricas</h1>
           <p className="subtitle">Resumen del embudo comercial y rendimiento por canal</p>
         </div>
       </div>
 
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-label">Total de Leads</div>
+          <div className="kpi-label">Total de leads</div>
           <div className="kpi-value">{metricas.total_leads}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Leads Ganados</div>
-          <div className="kpi-value" style={{ color: "#15803d" }}>
-            {metricas.por_estado.ganado}
-          </div>
+          <div className="kpi-label">Leads ganados</div>
+          <div className="kpi-value kpi-won">{metricas.por_estado.ganado}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">En Negociación</div>
-          <div className="kpi-value" style={{ color: "#4338ca" }}>
+          <div className="kpi-label">En negociación</div>
+          <div className="kpi-value">
             {metricas.por_estado.contactado + metricas.por_estado.cotizado}
           </div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Tasa de Conversión</div>
-          <div className="kpi-value" style={{ color: "#1d76db" }}>
-            {metricas.tasa_conversion}%
-          </div>
+          <div className="kpi-label">Tasa de conversión</div>
+          <div className="kpi-value kpi-rate">{metricas.tasa_conversion}%</div>
         </div>
       </div>
 
       <div className="charts-grid">
         <div className="card">
-          <h2 style={{ fontSize: "1.05rem", color: "var(--navy)", marginBottom: "1rem" }}>
-            Leads por Estado (Pipeline)
+          <h2 className="card-title" style={{ marginBottom: "1.2rem" }}>
+            Leads por estado
           </h2>
           {estadosEntries.map(([estado, count]) => (
             <div key={estado} className="bar-row">
@@ -106,21 +100,23 @@ export function MetricsPage() {
         </div>
 
         <div className="card">
-          <h2 style={{ fontSize: "1.05rem", color: "var(--navy)", marginBottom: "1rem" }}>
-            Leads por Fuente de Captación
+          <h2 className="card-title" style={{ marginBottom: "1.2rem" }}>
+            Leads por fuente de captación
           </h2>
           {fuentesEntries.map(([fuente, count]) => (
             <div key={fuente} className="bar-row">
               <div className="bar-header">
-                <strong>{fuente}</strong>
-                <span>{count} leads</span>
+                <strong>{FUENTE_LABEL[fuente]}</strong>
+                <span>
+                  {count} {count === 1 ? "lead" : "leads"}
+                </span>
               </div>
               <div className="bar-track">
                 <div
                   className="bar-fill"
                   style={{
                     width: `${(count / maxFuente) * 100}%`,
-                    background: FUENTE_COLORS[fuente],
+                    background: FUENTE_COLOR,
                   }}
                 />
               </div>

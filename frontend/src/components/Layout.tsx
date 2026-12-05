@@ -1,9 +1,49 @@
 ﻿import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../services/api";
+import { Brand } from "./Brand";
 
 interface Props {
   children: React.ReactNode;
+}
+
+const iconProps = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+  focusable: false,
+};
+
+function IconLeads() {
+  return (
+    <svg {...iconProps}>
+      <path d="M8 6h12M8 12h12M8 18h12" />
+      <circle cx="4" cy="6" r="1" />
+      <circle cx="4" cy="12" r="1" />
+      <circle cx="4" cy="18" r="1" />
+    </svg>
+  );
+}
+
+function IconPlus() {
+  return (
+    <svg {...iconProps}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+  );
+}
+
+function IconChart() {
+  return (
+    <svg {...iconProps}>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </svg>
+  );
 }
 
 export function Layout({ children }: Props) {
@@ -11,6 +51,7 @@ export function Layout({ children }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
   const user = api.getCurrentUser();
+  const username = user?.username || "usuario";
 
   const handleLogout = () => {
     api.logout();
@@ -19,58 +60,59 @@ export function Layout({ children }: Props) {
 
   const isActive = (path: string) =>
     location.pathname === path ? "nav-link active" : "nav-link";
+  const closeMenu = () => setMenuOpen(false);
 
   return (
-    <div>
-      <header className={`navbar ${menuOpen ? "open" : ""}`}>
-        <div className="navbar-inner">
-          <Link to="/leads" className="brand" onClick={() => setMenuOpen(false)}>
-            <span>JC Global Import</span>
-            <span className="brand-tag">CRM</span>
+    <div className="app-shell">
+      <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
+        <Link to="/leads" className="brand" onClick={closeMenu}>
+          <Brand />
+        </Link>
+
+        <button
+          type="button"
+          className="menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="menu-principal"
+          onClick={() => setMenuOpen((prev) => !prev)}
+        >
+          {menuOpen ? "Cerrar" : "Menú"}
+        </button>
+
+        <nav id="menu-principal" className="side-nav" aria-label="Principal">
+          <Link to="/leads" className={isActive("/leads")} onClick={closeMenu}>
+            <IconLeads />
+            Leads
           </Link>
+          <Link to="/leads/nuevo" className={isActive("/leads/nuevo")} onClick={closeMenu}>
+            <IconPlus />
+            Nuevo lead
+          </Link>
+          <Link to="/metricas" className={isActive("/metricas")} onClick={closeMenu}>
+            <IconChart />
+            Métricas
+          </Link>
+        </nav>
 
-          <button
-            type="button"
-            className="menu-toggle"
-            onClick={() => setMenuOpen((prev) => !prev)}
-            aria-label="Abrir menú"
-          >
-            {menuOpen ? "Cerrar" : "Menú"}
-          </button>
-
-          <nav className="nav-links">
-            <Link to="/leads" className={isActive("/leads")} onClick={() => setMenuOpen(false)}>
-              Leads
-            </Link>
-            <Link
-              to="/leads/nuevo"
-              className={isActive("/leads/nuevo")}
-              onClick={() => setMenuOpen(false)}
-            >
-              Nuevo Lead
-            </Link>
-            <Link
-              to="/metricas"
-              className={isActive("/metricas")}
-              onClick={() => setMenuOpen(false)}
-            >
-              Métricas
-            </Link>
-          </nav>
-
-          <div className="nav-user">
-            <span>
-              {user?.username || "usuario"}{" "}
+        <div className="side-user">
+          <div className="user-row">
+            <span className="avatar" aria-hidden="true">
+              {username.charAt(0).toUpperCase()}
+            </span>
+            <span className="user-meta">
+              <span className="user-name">{username}</span>
               <span className="role-pill">{user?.rol || "Vendedor"}</span>
             </span>
-            <button type="button" className="btn btn-danger-outline" onClick={handleLogout}>
-              Cerrar sesión
-            </button>
           </div>
+          <button type="button" className="btn btn-on-dark" onClick={handleLogout}>
+            Cerrar sesión
+          </button>
         </div>
-      </header>
+      </aside>
 
-      <main className="container">{children}</main>
+      <main className="main">
+        <div className="container">{children}</div>
+      </main>
     </div>
   );
 }
