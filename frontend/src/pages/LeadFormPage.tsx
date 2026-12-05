@@ -79,7 +79,7 @@ export function LeadFormPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1>{isEdit ? "Editar Lead" : "Registrar Nuevo Lead"}</h1>
+          <h1>{isEdit ? "Editar lead" : "Registrar lead"}</h1>
           <p className="subtitle">
             {isEdit
               ? "Actualiza la información de contacto o interés del prospecto."
@@ -175,7 +175,7 @@ export function LeadFormPage() {
               Cancelar
             </Link>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Guardando..." : isEdit ? "Guardar cambios" : "Registrar Lead"}
+              {saving ? "Guardando..." : isEdit ? "Guardar cambios" : "Registrar lead"}
             </button>
           </div>
         </form>
