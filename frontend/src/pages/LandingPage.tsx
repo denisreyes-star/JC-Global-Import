@@ -1,7 +1,11 @@
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
+import { BotonWhatsapp } from "../components/BotonWhatsapp";
 import { Brand } from "../components/Brand";
+import { Cotizador } from "../components/Cotizador";
 import { RouteGraphic } from "../components/RouteGraphic";
+import { NEGOCIO } from "../config";
+import { formatUsd } from "../cotizador";
 import { api } from "../services/api";
 import { LeadFormData } from "../types";
 
@@ -35,25 +39,34 @@ function validar(form: LeadFormData): Errors {
   return errors;
 }
 
+const modalidad = (id: string) => NEGOCIO.modalidades.find((m) => m.id === id)!;
+
 const SERVICIOS = [
   {
     titulo: "Casillero en Miami",
     texto: "Compra en tiendas de Estados Unidos y recibe todo en una dirección en Miami.",
+    precio: "",
+    detalle: "",
   },
   {
     titulo: "Envío aéreo",
-    texto: "Para paquetes pequeños y compras que quieres tener pronto en León.",
+    texto: "Para paquetes pequeños y compras que quieres tener pronto.",
+    precio: `${formatUsd(modalidad("aereo").usdPorLibra)} por libra`,
+    detalle: `${modalidad("aereo").tiempo} · ${modalidad("aereo").frecuencia}`,
   },
   {
     titulo: "Carga marítima",
     texto: "Para volúmenes grandes, repuestos y mercadería de tu negocio.",
+    precio: `${formatUsd(modalidad("maritimo").usdPorLibra)} por libra`,
+    detalle: `${modalidad("maritimo").tiempo} · ${modalidad("maritimo").frecuencia}`,
   },
 ];
 
 const PASOS = [
-  { titulo: "Cuéntanos qué quieres traer", texto: "Llena el formulario con tu pedido." },
-  { titulo: "Recibe tu cotización", texto: "Te escribimos con el costo y las opciones de envío." },
-  { titulo: "Retira tu pedido en León", texto: "Seguimos tu envío hasta que llega a tus manos." },
+  { titulo: "Obtén tu casillero", texto: "Te asignamos una dirección en Miami para tus compras en tiendas de EE. UU." },
+  { titulo: "Compra y recibimos", texto: "Tu paquete llega a nuestra bodega en EE. UU., donde lo registramos y pesamos." },
+  { titulo: "Viaja a Nicaragua", texto: "Tu envío sale por aire o por mar, pasa por aduana y llega a nuestra sucursal." },
+  { titulo: "Retíralo en León", texto: "Te avisamos cuando está listo y lo retiras en nuestra sucursal en León." },
 ];
 
 export function LandingPage() {
@@ -107,6 +120,7 @@ export function LandingPage() {
         </a>
         <nav className="landing-nav" aria-label="Principal">
           <a href="#servicios">Servicios</a>
+          <a href="#cotizador">Cotizador</a>
           <a href="#como-funciona">Cómo funciona</a>
           <a href="#contacto">Contacto</a>
           <Link to="/login" className="landing-login">
@@ -132,14 +146,30 @@ export function LandingPage() {
 
         <section id="servicios" className="landing-section">
           <h2>Qué puedes importar con nosotros</h2>
+          <p className="landing-nota">
+            {NEGOCIO.incluye} incluidos. {NEGOCIO.entrega} {NEGOCIO.notaElectronicos}
+          </p>
           <div className="landing-services">
             {SERVICIOS.map((s) => (
               <article key={s.titulo} className="landing-service">
                 <h3>{s.titulo}</h3>
                 <p>{s.texto}</p>
+                {s.precio && <p className="landing-precio">{s.precio}</p>}
+                {s.detalle && <p className="landing-detalle">{s.detalle}</p>}
               </article>
             ))}
           </div>
+        </section>
+
+        <section id="cotizador" className="landing-section landing-cotizador">
+          <div className="landing-contact-intro">
+            <h2>Calcula el costo de tu envío</h2>
+            <p>
+              Escribe el peso de tu paquete en libras y elige aéreo o marítimo. El costo se
+              actualiza al instante. Si tu paquete pesa menos de {NEGOCIO.pesoMinimoLb} lb, se cobra como {NEGOCIO.pesoMinimoLb} libra.
+            </p>
+          </div>
+          <Cotizador />
         </section>
 
         <section id="como-funciona" className="landing-section landing-alt">
@@ -250,9 +280,14 @@ export function LandingPage() {
       </main>
 
       <footer className="landing-footer">
-        <span>JC Global Import · León, Nicaragua</span>
+        <span>
+          JC Global Import · {NEGOCIO.ubicacion.ciudad}
+          {NEGOCIO.ubicacion.direccion && ` · ${NEGOCIO.ubicacion.direccion}`}
+          {NEGOCIO.ubicacion.horario && ` · ${NEGOCIO.ubicacion.horario}`}
+        </span>
         <Link to="/login">Acceso al equipo</Link>
       </footer>
+      <BotonWhatsapp />
     </div>
   );
 }
