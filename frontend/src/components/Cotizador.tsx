@@ -20,7 +20,7 @@ export function Cotizador() {
           autoComplete="off"
           placeholder="Ej. 12.5"
           value={peso}
-          aria-invalid={resultado.estado === "minimo" || resultado.estado === "invalido"}
+          aria-invalid={resultado.estado === "invalido"}
           aria-describedby="cot-resultado"
           onChange={(e) => setPeso(e.target.value)}
         />
@@ -47,17 +47,27 @@ export function Cotizador() {
         {resultado.estado === "vacio" && (
           <p className="cotizador-ayuda">Escribe el peso para ver el costo estimado.</p>
         )}
-        {(resultado.estado === "minimo" || resultado.estado === "invalido") && (
+        {resultado.estado === "invalido" && (
           <p className="error-text">{resultado.mensaje}</p>
         )}
         {resultado.estado === "ok" && (
           <>
             <p className="cotizador-total">{formatUsd(resultado.total)}</p>
+            {resultado.minimoAplicado && (
+              <p className="cotizador-aviso" role="status">
+                Tu paquete pesa menos de {NEGOCIO.pesoMinimoLb} lb, así que se cobra el mínimo de{" "}
+                {NEGOCIO.pesoMinimoLb} libra.
+              </p>
+            )}
             <p className="cotizador-detalle">
-              {resultado.peso} lb × {formatUsd(resultado.tarifa)} por libra ({actual.etiqueta})
+              {resultado.pesoCobrado} lb × {formatUsd(resultado.tarifa)} por libra ({actual.etiqueta})
             </p>
             <p className="cotizador-ayuda">
-              Costo estimado. El valor final se confirma cuando pesamos tu paquete.
+              {actual.tiempo} · {actual.frecuencia}. {NEGOCIO.incluye} incluidos.
+            </p>
+            <p className="cotizador-ayuda">
+              Costo estimado. El valor final se confirma cuando pesamos tu paquete.{" "}
+              {NEGOCIO.notaElectronicos}
             </p>
             <a href="#contacto" className="btn btn-primary">
               Pedir esta cotización

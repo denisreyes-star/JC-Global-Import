@@ -1264,7 +1264,7 @@ html {
   align-items: start;
 }
 
-.landing-precio {
+.landing-service .landing-precio {
   margin-top: 0.6rem;
   color: var(--ink);
   font-size: 1.15rem;
@@ -1395,4 +1395,25 @@ html {
   .landing-steps {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.landing-detalle {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.landing-nota {
+  max-width: 70ch;
+  margin: -0.75rem 0 1.5rem;
+  color: var(--muted);
+}
+
+.cotizador-aviso {
+  padding: 0.55rem 0.8rem;
+  border-left: 4px solid var(--orange);
+  border-radius: 4px;
+  background: #fff4e8;
+  font-size: 0.95rem;
+  font-weight: 600;
 }

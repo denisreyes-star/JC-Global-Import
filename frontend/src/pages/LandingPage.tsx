@@ -39,23 +39,26 @@ function validar(form: LeadFormData): Errors {
   return errors;
 }
 
-const tarifa = (id: string) => NEGOCIO.modalidades.find((m) => m.id === id)!.usdPorLibra;
+const modalidad = (id: string) => NEGOCIO.modalidades.find((m) => m.id === id)!;
 
 const SERVICIOS = [
   {
     titulo: "Casillero en Miami",
     texto: "Compra en tiendas de Estados Unidos y recibe todo en una dirección en Miami.",
     precio: "",
+    detalle: "",
   },
   {
     titulo: "Envío aéreo",
-    texto: "Para paquetes pequeños y compras que quieres tener pronto en León.",
-    precio: `${formatUsd(tarifa("aereo"))} por libra`,
+    texto: "Para paquetes pequeños y compras que quieres tener pronto.",
+    precio: `${formatUsd(modalidad("aereo").usdPorLibra)} por libra`,
+    detalle: `${modalidad("aereo").tiempo} · ${modalidad("aereo").frecuencia}`,
   },
   {
     titulo: "Carga marítima",
     texto: "Para volúmenes grandes, repuestos y mercadería de tu negocio.",
-    precio: `${formatUsd(tarifa("maritimo"))} por libra`,
+    precio: `${formatUsd(modalidad("maritimo").usdPorLibra)} por libra`,
+    detalle: `${modalidad("maritimo").tiempo} · ${modalidad("maritimo").frecuencia}`,
   },
 ];
 
@@ -143,12 +146,16 @@ export function LandingPage() {
 
         <section id="servicios" className="landing-section">
           <h2>Qué puedes importar con nosotros</h2>
+          <p className="landing-nota">
+            {NEGOCIO.incluye} incluidos. {NEGOCIO.entrega} {NEGOCIO.notaElectronicos}
+          </p>
           <div className="landing-services">
             {SERVICIOS.map((s) => (
               <article key={s.titulo} className="landing-service">
                 <h3>{s.titulo}</h3>
                 <p>{s.texto}</p>
                 {s.precio && <p className="landing-precio">{s.precio}</p>}
+                {s.detalle && <p className="landing-detalle">{s.detalle}</p>}
               </article>
             ))}
           </div>
@@ -159,7 +166,7 @@ export function LandingPage() {
             <h2>Calcula el costo de tu envío</h2>
             <p>
               Escribe el peso de tu paquete en libras y elige aéreo o marítimo. El costo se
-              actualiza al instante. El peso mínimo para cotizar es {NEGOCIO.pesoMinimoLb} lb.
+              actualiza al instante. Si tu paquete pesa menos de {NEGOCIO.pesoMinimoLb} lb, se cobra como {NEGOCIO.pesoMinimoLb} libra.
             </p>
           </div>
           <Cotizador />
