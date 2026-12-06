@@ -1,5 +1,6 @@
-﻿import { useEffect, useState } from "react";
-import { api } from "../services/api";
+﻿import { useCallback, useEffect, useState } from "react";
+import { AvisoError } from "../components/AvisoError";
+import { api, esErrorReintentable } from "../services/api";
 import { FUENTE_LABEL } from "../labels";
 import { LeadEstado, LeadFuente, Metricas } from "../types";
 
@@ -18,22 +19,33 @@ const FUENTE_COLOR = "#1558a8";
 export function MetricsPage() {
   const [metricas, setMetricas] = useState<Metricas | null>(null);
   const [error, setError] = useState("");
+  const [reintentable, setReintentable] = useState(false);
 
-  useEffect(() => {
+  const cargar = useCallback(() => {
+    setError("");
     api
       .getMetricas()
       .then(setMetricas)
       .catch((err) => {
         setError(err instanceof Error ? err.message : "No se pudieron cargar las métricas.");
+        setReintentable(esErrorReintentable(err));
       });
   }, []);
 
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
   if (error) {
-    return <div className="alert-error">{error}</div>;
+    return <AvisoError mensaje={error} onReintentar={reintentable ? cargar : undefined} />;
   }
 
   if (!metricas) {
-    return <p className="subtitle">Cargando métricas...</p>;
+    return (
+      <p className="subtitle" role="status">
+        Cargando métricas...
+      </p>
+    );
   }
 
   const estadosEntries = Object.entries(metricas.por_estado) as [LeadEstado, number][];
@@ -48,7 +60,11 @@ export function MetricsPage() {
       <div className="page-header">
         <div>
           <h1>Métricas</h1>
-          <p className="subtitle">Resumen del embudo comercial y rendimiento por canal</p>
+          <p className="subtitle">
+            {api.isAdmin()
+              ? "Resumen del embudo comercial de todo el negocio y rendimiento por canal"
+              : "Resumen de tus leads asignados y su rendimiento por canal"}
+          </p>
         </div>
       </div>
 

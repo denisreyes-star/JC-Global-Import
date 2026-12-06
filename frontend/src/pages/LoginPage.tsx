@@ -99,6 +99,9 @@ export function LoginPage() {
               Vendedor: <code>vendedor1</code> / <code>Vendedor123!</code>
             </div>
             <div>
+              Vendedor 2: <code>vendedor2</code> / <code>Vendedor123!</code>
+            </div>
+            <div>
               Administrador: <code>admin</code> / <code>Admin123!</code>
             </div>
           </div>

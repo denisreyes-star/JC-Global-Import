@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
+    "drf_spectacular",
     "crm",
 ]
 
@@ -132,8 +133,25 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     # El formulario público de la landing se limita por IP para evitar spam.
     "DEFAULT_THROTTLE_RATES": {"lead_publico": "60/hour", "rastreo": "240/hour"},
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "JC Global Import — API",
+    "DESCRIPTION": (
+        "API REST del CRM de JC Global Import: leads, pipeline de ventas, historial de "
+        "interacciones, métricas y rastreo de paquetes.\n\n"
+        "**Autenticación:** obtén un token con `POST /api/auth/token/` y envíalo en la "
+        "cabecera `Authorization: Bearer <access>` (botón *Authorize*).\n\n"
+        "**Roles:** Administrador (ve y gestiona todo) y Vendedor (solo sus leads y los "
+        "leads sin responsable). Un recurso fuera de tu visibilidad responde 404; una acción "
+        "no permitida sobre un recurso visible responde 403."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,
 }
 
 SIMPLE_JWT = {

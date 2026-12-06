@@ -68,7 +68,7 @@ export function App() {
         <Route
           path="/metricas"
           element={
-            <ProtectedRoute soloAdmin>
+            <ProtectedRoute>
               <Layout>
                 <MetricsPage />
               </Layout>

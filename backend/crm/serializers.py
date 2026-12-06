@@ -17,6 +17,17 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         return data
 
 
+class UsuarioSerializer(serializers.ModelSerializer):
+    rol = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ["id", "username", "rol"]
+
+    def get_rol(self, obj) -> str:
+        return rol_de(obj)
+
+
 class LeadSerializer(serializers.ModelSerializer):
     nombre = serializers.CharField(required=True, allow_blank=False, max_length=120)
     correo = serializers.EmailField(required=True, allow_blank=False, max_length=150)
@@ -184,3 +195,20 @@ class PaqueteRastreoSerializer(serializers.ModelSerializer):
             "guia", "estado", "estado_display", "modalidad", "modalidad_display",
             "peso_lb", "costo_usd", "actualizado_en",
         ]
+
+
+class MetricasSerializer(serializers.Serializer):
+    """Forma de la respuesta de GET /api/metricas/ (solo documentación)."""
+
+    total_leads = serializers.IntegerField()
+    leads_ganados = serializers.IntegerField()
+    leads_en_negociacion = serializers.IntegerField()
+    tasa_conversion = serializers.FloatField(help_text="ganados / total × 100, un decimal")
+    por_estado = serializers.DictField(child=serializers.IntegerField())
+    por_fuente = serializers.DictField(child=serializers.IntegerField())
+
+
+class DetalleSerializer(serializers.Serializer):
+    """Respuesta simple {"detail": "..."} (solo documentación)."""
+
+    detail = serializers.CharField()

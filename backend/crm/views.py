@@ -1,7 +1,10 @@
+from django.contrib.auth.models import User
+from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import generics, status
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view, inline_serializer
+from rest_framework import generics, serializers, status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.decorators import api_view, permission_classes
@@ -13,33 +16,68 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from .models import Interaccion, Lead, Paquete
 from .serializers import (
     CustomTokenObtainPairSerializer,
+    DetalleSerializer,
     InteraccionSerializer,
     LeadEstadoSerializer,
     LeadPublicoSerializer,
     LeadSerializer,
+    MetricasSerializer,
     PaqueteEstadoSerializer,
     PaqueteRastreoSerializer,
     PaqueteSerializer,
+    UsuarioSerializer,
 )
-from .permissions import ROL_ADMINISTRADOR, EsAdministrador, rol_de
+from .permissions import (
+    ROL_ADMINISTRADOR,
+    EsAdministrador,
+    exigir_asignacion_permitida,
+    exigir_lead_propio,
+    leads_visibles,
+    rol_de,
+)
 
 
+@extend_schema(tags=["auth"], summary="Iniciar sesión (JWT)", auth=[])
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
 
 
+@extend_schema(tags=["sistema"], summary="Estado del servicio", responses=inline_serializer("Salud", {"status": serializers.CharField()}), auth=[])
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def health_check(request):
     return Response({"status": "ok"})
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["leads"],
+        summary="Listar leads visibles",
+        description=(
+            "Administrador: todos los leads. Vendedor: los asignados a él y los que "
+            "no tienen responsable."
+        ),
+        parameters=[
+            OpenApiParameter("estado", str, description="nuevo, contactado, cotizado, ganado o perdido"),
+            OpenApiParameter("fuente", str, description="landing, instagram, facebook, whatsapp, referido u otro"),
+            OpenApiParameter("q", str, description="Texto a buscar en nombre, correo o interés"),
+        ],
+    ),
+    post=extend_schema(
+        tags=["leads"],
+        summary="Registrar un lead",
+        description=(
+            "Siempre nace en estado *nuevo*. Si no se indica `asignado_a`, queda asignado a "
+            "quien lo registra. Solo el Administrador puede asignarlo a otro usuario (403)."
+        ),
+    ),
+)
 class LeadListCreateView(generics.ListCreateAPIView):
     serializer_class = LeadSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        queryset = Lead.objects.all()
+        queryset = leads_visibles(Lead.objects.all(), self.request.user)
         estado = self.request.query_params.get("estado")
         fuente = self.request.query_params.get("fuente")
         q = self.request.query_params.get("q")
@@ -57,12 +95,17 @@ class LeadListCreateView(generics.ListCreateAPIView):
         return queryset
 
     def perform_create(self, serializer):
-        if not serializer.validated_data.get("asignado_a"):
-            serializer.save(asignado_a=self.request.user)
-        else:
-            serializer.save()
+        responsable = serializer.validated_data.get("asignado_a")
+        exigir_asignacion_permitida(self.request.user, responsable, None)
+        serializer.save(asignado_a=responsable or self.request.user)
 
 
+@extend_schema(
+    tags=["leads"],
+    summary="Enviar solicitud desde la landing (público)",
+    auth=[],
+    responses={201: DetalleSerializer},
+)
 class LeadPublicoCreateView(generics.CreateAPIView):
     """POST /api/leads/publico/ — formulario de contacto de la landing (sin sesión).
 
@@ -86,35 +129,96 @@ class LeadPublicoCreateView(generics.CreateAPIView):
         )
 
 
+@extend_schema_view(
+    get=extend_schema(tags=["leads"], summary="Detalle de un lead (404 si no es visible)"),
+    put=extend_schema(tags=["leads"], summary="Editar un lead completo"),
+    patch=extend_schema(
+        tags=["leads"],
+        summary="Editar parcialmente / asignar un lead",
+        description="Solo el Administrador reasigna (`asignado_a`); el Vendedor puede asignarse un lead sin responsable.",
+    ),
+)
 class LeadRetrieveUpdateView(generics.RetrieveUpdateAPIView):
-    queryset = Lead.objects.all()
+    """GET/PUT/PATCH /api/leads/<id>/ — un lead fuera de la visibilidad del
+    usuario responde 404; solo el Administrador reasigna (RN-07)."""
+
     serializer_class = LeadSerializer
     permission_classes = [IsAuthenticated]
 
+    def get_queryset(self):
+        return leads_visibles(Lead.objects.all(), self.request.user)
 
+    def perform_update(self, serializer):
+        if "asignado_a" in serializer.validated_data:
+            exigir_asignacion_permitida(
+                self.request.user,
+                serializer.validated_data["asignado_a"],
+                serializer.instance.asignado_a,
+            )
+        serializer.save()
+
+
+@extend_schema(
+    tags=["pipeline"],
+    summary="Cambiar el estado de un lead",
+    description=(
+        "Transiciones válidas: Nuevo→Contactado|Perdido, Contactado→Cotizado|Perdido, "
+        "Cotizado→Ganado|Perdido. Ganado y Perdido son finales. Cada cambio registra una "
+        "interacción automática de tipo `cambio_estado`."
+    ),
+    request=LeadEstadoSerializer,
+    responses={200: LeadSerializer},
+)
 class LeadEstadoView(APIView):
-    """PATCH /api/leads/<id>/estado/ — cambia el estado del pipeline.
+    """PATCH /api/leads/<id>/estado/ — mueve el lead por el pipeline de ventas.
 
-    La UI permite mover un lead a cualquiera de los 5 estados (incluido
-    reabrir uno ganado/perdido), por lo que la validación exige que el valor
-    pertenezca a Lead.ESTADOS. Devuelve el lead completo actualizado.
-
-    RN-01: un lead solo puede pasar a Ganado si tiene al menos una interacción
-    registrada (no se cierra una venta sin evidencia de seguimiento).
+    RN-11: solo se permiten las transiciones de Lead.TRANSICIONES
+    (Nuevo→Contactado|Perdido, Contactado→Cotizado|Perdido, Cotizado→Ganado|Perdido;
+    Ganado y Perdido son finales). Cualquier otra responde 400 con un mensaje claro.
+    RN-01: para pasar a Ganado debe existir al menos una interacción registrada
+    por el vendedor (los cambios de estado automáticos no cuentan).
+    RN-12: cada cambio de estado registra solo una interacción de tipo
+    "cambio_estado" en el historial.
+    Orden de respuestas: 404 (lead no visible) → 403 (lead ajeno) → 400 (dato inválido).
     """
 
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, pk):
-        lead = get_object_or_404(Lead, pk=pk)
+        lead = get_object_or_404(leads_visibles(Lead.objects.all(), request.user), pk=pk)
+        exigir_lead_propio(request.user, lead)
+
         serializer = LeadEstadoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
         nuevo_estado = serializer.validated_data["estado"]
+
+        permitidos = Lead.TRANSICIONES[lead.estado]
+        if nuevo_estado not in permitidos:
+            etiquetas = dict(Lead.ESTADOS)
+            if permitidos:
+                detalle = "Desde " + etiquetas[lead.estado] + " solo puede pasar a: " + ", ".join(
+                    etiquetas[e] for e in permitidos
+                ) + "."
+            else:
+                detalle = (
+                    "Un lead " + etiquetas[lead.estado] + " es un estado final y ya no admite cambios."
+                )
+            raise ValidationError(
+                {
+                    "estado": [
+                        "Transición no permitida: de "
+                        + etiquetas[lead.estado]
+                        + " a "
+                        + etiquetas[nuevo_estado]
+                        + ". "
+                        + detalle
+                    ]
+                }
+            )
+
         if (
             nuevo_estado == "ganado"
-            and lead.estado != "ganado"
-            and not lead.interacciones.exists()
+            and not lead.interacciones.exclude(tipo="cambio_estado").exists()
         ):
             raise ValidationError(
                 {
@@ -125,19 +229,43 @@ class LeadEstadoView(APIView):
                 }
             )
 
-        lead.estado = nuevo_estado
-        lead.save(update_fields=["estado", "actualizado_en"])
+        anterior = lead.estado
+        etiquetas = dict(Lead.ESTADOS)
+        with transaction.atomic():
+            lead.estado = nuevo_estado
+            lead.save(update_fields=["estado", "actualizado_en"])
+            Interaccion.objects.create(
+                lead=lead,
+                tipo="cambio_estado",
+                nota=f"Estado cambiado de {etiquetas[anterior]} a {etiquetas[nuevo_estado]}.",
+                fecha=timezone.now(),
+                registrado_por=request.user,
+            )
         return Response(LeadSerializer(lead).data)
 
 
+@extend_schema_view(
+    get=extend_schema(tags=["interacciones"], summary="Historial de interacciones de un lead"),
+    post=extend_schema(
+        tags=["interacciones"],
+        summary="Registrar una interacción",
+        description="Solo sobre leads propios (Vendedor) o cualquiera (Administrador); si no, 403.",
+    ),
+)
 class LeadInteraccionListCreateView(generics.ListCreateAPIView):
-    """GET/POST /api/leads/<id>/interacciones/ — historial de seguimiento."""
+    """GET/POST /api/leads/<id>/interacciones/ — historial de seguimiento.
+
+    Leer: cualquier lead visible. Registrar: solo leads propios (Vendedor) o
+    cualquiera (Administrador). El tipo "cambio_estado" lo crea el sistema.
+    """
 
     serializer_class = InteraccionSerializer
     permission_classes = [IsAuthenticated]
 
     def get_lead(self):
-        return get_object_or_404(Lead, pk=self.kwargs["pk"])
+        return get_object_or_404(
+            leads_visibles(Lead.objects.all(), self.request.user), pk=self.kwargs["pk"]
+        )
 
     def get_queryset(self):
         return Interaccion.objects.filter(lead=self.get_lead()).select_related(
@@ -145,23 +273,40 @@ class LeadInteraccionListCreateView(generics.ListCreateAPIView):
         )
 
     def perform_create(self, serializer):
+        lead = self.get_lead()
+        exigir_lead_propio(self.request.user, lead)
         serializer.save(
-            lead=self.get_lead(),
+            lead=lead,
             registrado_por=self.request.user,
             fecha=serializer.validated_data.get("fecha") or timezone.now(),
         )
 
 
+@extend_schema(
+    tags=["métricas"],
+    summary="Métricas del embudo",
+    description="Administrador: todo el negocio. Vendedor: solo sus leads.",
+    responses={200: MetricasSerializer},
+)
 @api_view(["GET"])
-@permission_classes([EsAdministrador])
+@permission_classes([IsAuthenticated])
 def metricas(request):
-    """GET /api/metricas/ — indicadores del embudo calculados en PostgreSQL (solo Administrador)."""
+    """GET /api/metricas/ — indicadores del embudo calculados en PostgreSQL.
+
+    RN-08: el Administrador ve el negocio completo; el Vendedor, solo los
+    leads asignados a él.
+    """
+    if rol_de(request.user) == ROL_ADMINISTRADOR:
+        leads = Lead.objects.all()
+    else:
+        leads = Lead.objects.filter(asignado_a=request.user)
+
     por_estado = {valor: 0 for valor, _ in Lead.ESTADOS}
-    for fila in Lead.objects.values("estado").annotate(total=Count("id")).order_by():
+    for fila in leads.values("estado").annotate(total=Count("id")).order_by():
         por_estado[fila["estado"]] = fila["total"]
 
     por_fuente = {valor: 0 for valor, _ in Lead.FUENTES}
-    for fila in Lead.objects.values("fuente").annotate(total=Count("id")).order_by():
+    for fila in leads.values("fuente").annotate(total=Count("id")).order_by():
         por_fuente[fila["fuente"]] = fila["total"]
 
     total = sum(por_estado.values())
@@ -181,6 +326,22 @@ def metricas(request):
     )
 
 
+@extend_schema(tags=["usuarios"], summary="Usuarios asignables a un lead (solo Administrador)")
+class UsuarioListView(generics.ListAPIView):
+    """GET /api/usuarios/ — usuarios asignables a un lead (solo Administrador)."""
+
+    serializer_class = UsuarioSerializer
+    permission_classes = [EsAdministrador]
+    pagination_class = None
+
+    def get_queryset(self):
+        return User.objects.filter(is_active=True).order_by("username")
+
+
+@extend_schema_view(
+    get=extend_schema(tags=["paquetes"], summary="Listar paquetes"),
+    post=extend_schema(tags=["paquetes"], summary="Registrar un paquete"),
+)
 class PaqueteListCreateView(generics.ListCreateAPIView):
     """GET/POST /api/paquetes/ — panel del personal (HU-06): registrar y listar paquetes."""
 
@@ -204,6 +365,12 @@ class PaqueteListCreateView(generics.ListCreateAPIView):
         serializer.save(registrado_por=self.request.user)
 
 
+@extend_schema(
+    tags=["paquetes"],
+    summary="Avanzar el estado de un paquete",
+    request=PaqueteEstadoSerializer,
+    responses={200: PaqueteSerializer},
+)
 class PaqueteEstadoView(APIView):
     """PATCH /api/paquetes/<id>/estado/ — actualizar el trayecto del paquete (HU-07).
 
@@ -233,6 +400,7 @@ class PaqueteEstadoView(APIView):
         return Response(PaqueteSerializer(paquete).data)
 
 
+@extend_schema(tags=["paquetes"], summary="Rastrear un paquete por guía (público)", auth=[])
 class RastreoView(generics.RetrieveAPIView):
     """GET /api/rastreo/<guia>/ — consulta pública del estado de un paquete (HU-05)."""
 

@@ -1455,3 +1455,70 @@ html {
 .paquete-form-card .card-title {
   margin: 0 0 1rem;
 }
+
+/* ───────── Semana 5: avisos con reintento, acciones del pipeline y asignación ───────── */
+
+.aviso-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.status-help {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.btn-lost {
+  background: #ffffff;
+  color: var(--danger);
+  border-color: #f4c3be;
+}
+
+.btn-lost:hover {
+  background: #fdeeec;
+  border-color: var(--danger);
+}
+
+.assign-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.assign-box select {
+  width: auto;
+  min-width: 160px;
+}
+
+.timeline-item.auto::before {
+  border-color: var(--line-strong);
+  background: var(--line);
+}
+
+.timeline-item.auto .timeline-note {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.readonly-note {
+  margin-top: 1rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 10px;
+  background: var(--blue-50);
+  color: #0f4c97;
+  font-size: 0.9rem;
+  font-weight: 600;
+}

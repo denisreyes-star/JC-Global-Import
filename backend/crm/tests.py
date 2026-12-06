@@ -23,37 +23,122 @@ class CrmApiTestCase(APITestCase):
             telefono="88887777",
             interes="Casillero Miami",
             fuente="instagram",
+            asignado_a=cls.vendedor,
         )
+        cls.vendedor2 = User.objects.create_user("vendedor2", password="Vendedor123!")
+        cls.vendedor2.groups.add(Group.objects.get(name="Vendedor"))
 
     def setUp(self):
         self.client.force_authenticate(self.vendedor)
+
+    def crear_lead(self, estado="nuevo", asignado_a=None, **extra):
+        datos = dict(
+            nombre="Lead de prueba", correo="prueba@example.com", telefono="1",
+            interes="x", fuente="otro", estado=estado, asignado_a=asignado_a,
+        )
+        datos.update(extra)
+        return Lead.objects.create(**datos)
 
 
 class LeadEstadoTests(CrmApiTestCase):
     def url(self, pk=None):
         return reverse("lead_estado", args=[pk or self.lead.pk])
 
+    def cambiar(self, estado, lead=None):
+        lead = lead or self.lead
+        return self.client.patch(self.url(lead.pk), {"estado": estado}, format="json")
+
     def test_cambia_estado_y_devuelve_lead(self):
-        resp = self.client.patch(self.url(), {"estado": "cotizado"}, format="json")
+        resp = self.cambiar("contactado")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(resp.data["estado"], "cotizado")
+        self.assertEqual(resp.data["estado"], "contactado")
         self.assertEqual(resp.data["id"], self.lead.pk)
+        self.lead.refresh_from_db()
+        self.assertEqual(self.lead.estado, "contactado")
+
+    def test_recorre_el_pipeline_completo_hasta_ganado(self):
+        self.assertEqual(self.cambiar("contactado").status_code, 200)
+        self.assertEqual(self.cambiar("cotizado").status_code, 200)
+        self.client.post(
+            reverse("lead_interacciones", args=[self.lead.pk]),
+            {"tipo": "llamada", "nota": "Confirmó la compra"},
+            format="json",
+        )
+        resp = self.cambiar("ganado")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["estado"], "ganado")
+
+    def test_transiciones_permitidas_y_prohibidas(self):
+        permitidas = {
+            "nuevo": ["contactado", "perdido"],
+            "contactado": ["cotizado", "perdido"],
+            "cotizado": ["ganado", "perdido"],
+            "ganado": [],
+            "perdido": [],
+        }
+        todos = ["nuevo", "contactado", "cotizado", "ganado", "perdido"]
+        for origen, destinos in permitidas.items():
+            for destino in todos:
+                lead = self.crear_lead(
+                    estado=origen, asignado_a=self.vendedor, correo=f"{origen}-{destino}@example.com"
+                )
+                Interaccion.objects.create(
+                    lead=lead, tipo="llamada", nota="seguimiento",
+                    registrado_por=self.vendedor, fecha=timezone.now(),
+                )
+                resp = self.cambiar(destino, lead)
+                if destino in destinos:
+                    self.assertEqual(resp.status_code, 200, f"{origen}->{destino}")
+                else:
+                    self.assertEqual(resp.status_code, 400, f"{origen}->{destino}")
+                    self.assertIn("estado", resp.data)
+                    lead.refresh_from_db()
+                    self.assertEqual(lead.estado, origen)
+
+    def test_transicion_invalida_explica_el_motivo(self):
+        resp = self.cambiar("ganado")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        mensaje = resp.data["estado"][0]
+        self.assertIn("Transición no permitida", mensaje)
+        self.assertIn("Contactado", mensaje)
+
+    def test_estados_finales_no_admiten_cambios(self):
+        lead = self.crear_lead(estado="perdido", asignado_a=self.vendedor)
+        resp = self.cambiar("nuevo", lead)
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("estado final", resp.data["estado"][0])
+
+    def test_cada_cambio_registra_una_interaccion_automatica(self):
+        self.cambiar("contactado")
+        autos = Interaccion.objects.filter(lead=self.lead, tipo="cambio_estado")
+        self.assertEqual(autos.count(), 1)
+        auto = autos.first()
+        self.assertEqual(auto.registrado_por, self.vendedor)
+        self.assertIn("Nuevo", auto.nota)
+        self.assertIn("Contactado", auto.nota)
+        resp = self.client.get(reverse("lead_interacciones", args=[self.lead.pk]))
+        self.assertEqual(resp.data[0]["tipo"], "cambio_estado")
+
+    def test_transicion_rechazada_no_registra_interaccion(self):
+        self.cambiar("ganado")
+        self.assertEqual(Interaccion.objects.filter(lead=self.lead).count(), 0)
+
+    def test_rn01_no_permite_ganado_sin_interaccion_manual(self):
+        self.cambiar("contactado")
+        self.cambiar("cotizado")
+        resp = self.cambiar("ganado")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("seguimiento", resp.data["estado"][0])
         self.lead.refresh_from_db()
         self.assertEqual(self.lead.estado, "cotizado")
 
-    def test_rn01_no_permite_ganado_sin_interaccion(self):
-        resp = self.client.patch(self.url(), {"estado": "ganado"}, format="json")
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("estado", resp.data)
-        self.lead.refresh_from_db()
-        self.assertEqual(self.lead.estado, "nuevo")
-
     def test_rn01_permite_ganado_con_interaccion(self):
+        lead = self.crear_lead(estado="cotizado", asignado_a=self.vendedor)
         Interaccion.objects.create(
-            lead=self.lead, tipo="llamada", nota="Confirmó la compra",
+            lead=lead, tipo="llamada", nota="Confirmó la compra",
             registrado_por=self.vendedor, fecha=timezone.now(),
         )
-        resp = self.client.patch(self.url(), {"estado": "ganado"}, format="json")
+        resp = self.cambiar("ganado", lead)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data["estado"], "ganado")
 
@@ -132,6 +217,7 @@ class InteraccionTests(CrmApiTestCase):
             telefono="1",
             interes="x",
             fuente="otro",
+            asignado_a=self.vendedor,
         )
         self.client.post(
             self.url(),
@@ -167,9 +253,18 @@ class MetricasTests(CrmApiTestCase):
         super().setUp()
         self.client.force_authenticate(self.admin)
 
-    def test_rn05_vendedor_no_puede_ver_metricas(self):
+    def test_rn08_vendedor_ve_solo_las_metricas_de_sus_leads(self):
+        self.crear_lead(estado="ganado", asignado_a=self.vendedor, correo="a@example.com", fuente="landing")
+        self.crear_lead(estado="ganado", asignado_a=self.vendedor2, correo="b@example.com")
+        self.crear_lead(estado="perdido", asignado_a=None, correo="c@example.com")
         self.client.force_authenticate(self.vendedor)
-        self.assertEqual(self.client.get(self.url).status_code, 403)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["total_leads"], 2)  # el lead base y el ganado propio
+        self.assertEqual(resp.data["por_estado"]["ganado"], 1)
+        self.assertEqual(resp.data["tasa_conversion"], 50.0)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get(self.url).data["total_leads"], 4)
 
     def test_sin_leads_devuelve_ceros_con_todas_las_claves(self):
         Lead.objects.all().delete()
@@ -223,6 +318,7 @@ class MetricasTests(CrmApiTestCase):
 
     def test_reacciona_al_cambio_de_estado(self):
         self.assertEqual(self.client.get(self.url).data["por_estado"]["ganado"], 0)
+        Lead.objects.filter(pk=self.lead.pk).update(estado="cotizado")
         Interaccion.objects.create(
             lead=self.lead, tipo="correo", nota="Cierre confirmado",
             registrado_por=self.vendedor, fecha=timezone.now(),
@@ -241,23 +337,164 @@ class MetricasTests(CrmApiTestCase):
         self.assertEqual(self.client.get(self.url).status_code, 401)
 
 
+class PermisosPorRolTests(CrmApiTestCase):
+    """Semana 5: visibilidad de leads, gestión propia y asignación por rol."""
+
+    def setUp(self):
+        super().setUp()
+        self.ajeno = self.crear_lead(asignado_a=self.vendedor2, correo="ajeno@example.com")
+        self.sin_dueno = self.crear_lead(asignado_a=None, correo="libre@example.com")
+
+    def ids(self, resp):
+        return {lead["id"] for lead in resp.data}
+
+    def test_vendedor_lista_propios_y_sin_asignar_pero_no_ajenos(self):
+        resp = self.client.get("/api/leads/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.ids(resp), {self.lead.pk, self.sin_dueno.pk})
+
+    def test_administrador_lista_todos_los_leads(self):
+        self.client.force_authenticate(self.admin)
+        resp = self.client.get("/api/leads/")
+        self.assertEqual(self.ids(resp), {self.lead.pk, self.ajeno.pk, self.sin_dueno.pk})
+
+    def test_lead_ajeno_responde_404_en_detalle_estado_e_interacciones(self):
+        self.assertEqual(self.client.get(f"/api/leads/{self.ajeno.pk}/").status_code, 404)
+        self.assertEqual(
+            self.client.patch(
+                f"/api/leads/{self.ajeno.pk}/estado/", {"estado": "contactado"}, format="json"
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(f"/api/leads/{self.ajeno.pk}/interacciones/").status_code, 404
+        )
+        self.assertEqual(
+            self.client.patch(f"/api/leads/{self.ajeno.pk}/", {"nombre": "X"}, format="json").status_code,
+            404,
+        )
+
+    def test_vendedor_no_cambia_estado_de_lead_sin_responsable_403(self):
+        resp = self.client.patch(
+            f"/api/leads/{self.sin_dueno.pk}/estado/", {"estado": "contactado"}, format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.sin_dueno.refresh_from_db()
+        self.assertEqual(self.sin_dueno.estado, "nuevo")
+
+    def test_vendedor_no_registra_interaccion_en_lead_sin_responsable_403(self):
+        resp = self.client.post(
+            f"/api/leads/{self.sin_dueno.pk}/interacciones/",
+            {"tipo": "llamada", "nota": "x"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_administrador_gestiona_cualquier_lead(self):
+        self.client.force_authenticate(self.admin)
+        resp = self.client.patch(
+            f"/api/leads/{self.ajeno.pk}/estado/", {"estado": "contactado"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+        resp = self.client.post(
+            f"/api/leads/{self.ajeno.pk}/interacciones/",
+            {"tipo": "correo", "nota": "Seguimiento del administrador"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.data["registrado_por"], "admin")
+
+    def test_vendedor_se_asigna_un_lead_sin_responsable_y_luego_lo_gestiona(self):
+        resp = self.client.patch(
+            f"/api/leads/{self.sin_dueno.pk}/", {"asignado_a": "vendedor1"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["asignado_a"], "vendedor1")
+        resp = self.client.patch(
+            f"/api/leads/{self.sin_dueno.pk}/estado/", {"estado": "contactado"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+
+    def test_vendedor_no_asigna_leads_a_otros_403(self):
+        resp = self.client.patch(
+            f"/api/leads/{self.lead.pk}/", {"asignado_a": "vendedor2"}, format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.lead.refresh_from_db()
+        self.assertEqual(self.lead.asignado_a, self.vendedor)
+
+    def test_vendedor_no_crea_leads_asignados_a_otro_403(self):
+        payload = {
+            "nombre": "Nuevo", "correo": "nuevo@example.com", "telefono": "88880000",
+            "interes": "Casillero", "fuente": "referido", "asignado_a": "vendedor2",
+        }
+        resp = self.client.post("/api/leads/", payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(Lead.objects.filter(correo="nuevo@example.com").exists())
+
+    def test_vendedor_crea_lead_y_queda_asignado_a_el(self):
+        payload = {
+            "nombre": "Nuevo", "correo": "nuevo@example.com", "telefono": "88880000",
+            "interes": "Casillero", "fuente": "referido",
+        }
+        resp = self.client.post("/api/leads/", payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp.data["asignado_a"], "vendedor1")
+        self.assertEqual(resp.data["estado"], "nuevo")
+
+    def test_administrador_asigna_leads_a_cualquier_vendedor(self):
+        self.client.force_authenticate(self.admin)
+        resp = self.client.patch(
+            f"/api/leads/{self.sin_dueno.pk}/", {"asignado_a": "vendedor2"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["asignado_a"], "vendedor2")
+
+    def test_solo_el_administrador_lista_usuarios(self):
+        self.assertEqual(self.client.get("/api/usuarios/").status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_authenticate(self.admin)
+        resp = self.client.get("/api/usuarios/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(
+            {(u["username"], u["rol"]) for u in resp.data},
+            {("admin", "Administrador"), ("vendedor1", "Vendedor"), ("vendedor2", "Vendedor")},
+        )
+
+    def test_sin_token_todo_responde_401(self):
+        self.client.force_authenticate(None)
+        for ruta in ["/api/leads/", "/api/metricas/", "/api/usuarios/"]:
+            self.assertEqual(self.client.get(ruta).status_code, 401, ruta)
+
+
+class DocumentacionApiTests(APITestCase):
+    def test_esquema_openapi_y_docs_publicados(self):
+        resp = self.client.get("/api/schema/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"/estado/", resp.content)
+        self.assertIn(b"/api/metricas/", resp.content)
+        self.assertEqual(self.client.get("/api/docs/").status_code, 200)
+
+
 class SeedDemoTests(APITestCase):
     def seed(self, *args):
         call_command("seed_demo", *args, stdout=StringIO())
 
     def test_carga_los_datos_esperados(self):
         self.seed()
-        self.assertEqual(Lead.objects.count(), 15)
-        self.assertEqual(Interaccion.objects.count(), 13)
-        self.assertEqual(Lead.objects.filter(estado="ganado").count(), 3)
+        self.assertGreaterEqual(Lead.objects.count(), 20)
+        self.assertEqual(Lead.objects.count(), 22)
+        self.assertEqual(Interaccion.objects.count(), 17)
+        self.assertEqual(Lead.objects.filter(estado="ganado").count(), 4)
         self.assertEqual(Lead.objects.filter(asignado_a__username="admin").count(), 4)
 
     def test_es_idempotente(self):
         self.seed()
         self.seed()
-        self.assertEqual(Lead.objects.count(), 15)
-        self.assertEqual(Interaccion.objects.count(), 13)
-        self.assertEqual(User.objects.filter(username__in=["admin", "vendedor1"]).count(), 2)
+        self.assertEqual(Lead.objects.count(), 22)
+        self.assertEqual(Interaccion.objects.count(), 17)
+        self.assertEqual(
+            User.objects.filter(username__in=["admin", "vendedor1", "vendedor2"]).count(), 3
+        )
 
     def test_conserva_las_fechas_historicas(self):
         self.seed()
@@ -270,6 +507,7 @@ class SeedDemoTests(APITestCase):
         casos = [
             ("admin", "Admin123!", "Administrador"),
             ("vendedor1", "Vendedor123!", "Vendedor"),
+            ("vendedor2", "Vendedor123!", "Vendedor"),
         ]
         for username, password, rol in casos:
             resp = self.client.post(
@@ -296,26 +534,26 @@ class SeedDemoTests(APITestCase):
             interes="x",
             fuente="otro",
         )
-        self.assertEqual(Lead.objects.count(), 16)
+        self.assertEqual(Lead.objects.count(), 23)
         self.seed("--reset")
-        self.assertEqual(Lead.objects.count(), 15)
+        self.assertEqual(Lead.objects.count(), 22)
         self.assertFalse(Lead.objects.filter(correo="prueba@example.com").exists())
-        self.assertEqual(Interaccion.objects.count(), 13)
+        self.assertEqual(Interaccion.objects.count(), 17)
 
     def test_metricas_reflejan_los_datos_semilla(self):
         self.seed()
         self.client.force_authenticate(User.objects.get(username="admin"))
         d = self.client.get("/api/metricas/").data
-        self.assertEqual(d["total_leads"], 15)
+        self.assertEqual(d["total_leads"], 22)
         self.assertEqual(
             d["por_estado"],
-            {"nuevo": 4, "contactado": 3, "cotizado": 3, "ganado": 3, "perdido": 2},
+            {"nuevo": 7, "contactado": 4, "cotizado": 4, "ganado": 4, "perdido": 3},
         )
         self.assertEqual(
             d["por_fuente"],
-            {"landing": 4, "instagram": 4, "facebook": 2, "whatsapp": 3, "referido": 1, "otro": 1},
+            {"landing": 6, "instagram": 5, "facebook": 3, "whatsapp": 4, "referido": 2, "otro": 2},
         )
-        self.assertEqual(d["tasa_conversion"], 20.0)
+        self.assertEqual(d["tasa_conversion"], 18.2)
 
 
 class LeadPublicoTests(APITestCase):

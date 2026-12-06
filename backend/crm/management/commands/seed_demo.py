@@ -4,7 +4,7 @@ Uso (dentro del contenedor del backend):
 
     python manage.py seed_demo            # crea lo que falte, sin tocar lo existente
     python manage.py seed_demo --reset    # BORRA todos los leads e interacciones y recarga
-    python manage.py seed_demo --reset-passwords   # restablece las claves de admin/vendedor1
+    python manage.py seed_demo --reset-passwords   # restablece las claves de admin/vendedor1/vendedor2
 
 Es idempotente: ejecutarlo varias veces no duplica leads ni interacciones.
 """
@@ -29,6 +29,14 @@ USUARIOS = [
         "username": "vendedor1",
         "password": "Vendedor123!",
         "email": "vendedor1@jcglobalimport.com",
+        "grupo": "Vendedor",
+        "is_staff": False,
+        "is_superuser": False,
+    },
+    {
+        "username": "vendedor2",
+        "password": "Vendedor123!",
+        "email": "vendedor2@jcglobalimport.com",
         "grupo": "Vendedor",
         "is_staff": False,
         "is_superuser": False,
@@ -97,6 +105,35 @@ LEADS = [
      "Envío de muebles pequeños por mar",
      "Buscaba envío express en 24 horas y canceló solicitud.",
      "otro", "perdido", "admin", "2026-11-10T10:15:00Z", "2026-11-14T16:30:00Z"),
+    # Leads de vendedor2 y leads sin responsable (se ven en el listado de ambos vendedores).
+    ("Marcela Judith Obando", "marcela.obando@correo.com", "88123400",
+     "Casillero para compras de ropa infantil",
+     "Quiero saber cuánto cuesta por libra.",
+     "facebook", "nuevo", "vendedor2", "2026-11-30T09:20:00Z", "2026-11-30T09:20:00Z"),
+    ("Pablo Enrique Reyes", "pablo.reyes@correo.com", "87001122",
+     "Repuestos de motocicleta desde eBay",
+     "Necesito cotizar un lote de 20 libras.",
+     "whatsapp", "contactado", "vendedor2", "2026-11-28T13:10:00Z", "2026-11-29T10:30:00Z"),
+    ("Daniela Sofía Núñez", "daniela.nunez@correo.com", "85667788",
+     "Envío aéreo de equipo de maquillaje",
+     "Pedido mensual para mi negocio de belleza.",
+     "instagram", "cotizado", "vendedor2", "2026-11-22T16:00:00Z", "2026-11-27T11:15:00Z"),
+    ("Henry Alberto Cruz", "henry.cruz@correo.com", "84556677",
+     "Carga marítima de llantas",
+     "Referido por un cliente de León.",
+     "referido", "ganado", "vendedor2", "2026-11-14T10:00:00Z", "2026-11-21T15:40:00Z"),
+    ("Lucía Mariela Tórrez", "lucia.torrez@correo.com", "86778899",
+     "Casillero aéreo personal",
+     "Escribí desde la página, espero su llamada.",
+     "landing", "nuevo", None, "2026-12-01T08:00:00Z", "2026-12-01T08:00:00Z"),
+    ("Wilmer Josué Aguilar", "wilmer.aguilar@correo.com", "82990011",
+     "Compra asistida de zapatos en Amazon",
+     "No tengo tarjeta internacional.",
+     "landing", "nuevo", None, "2026-12-02T09:30:00Z", "2026-12-02T09:30:00Z"),
+    ("Yadira Concepción Pineda", "yadira.pineda@correo.com", "83001122",
+     "Envío de electrodomésticos pequeños",
+     "Consultó precios y no continuó.",
+     "otro", "perdido", "vendedor2", "2026-11-09T14:00:00Z", "2026-11-16T10:20:00Z"),
 ]
 
 # (correo del lead, tipo, nota, fecha, registrado_por)
@@ -151,6 +188,18 @@ INTERACCIONES = [
     ("gabriela.ortiz@correo.com", "whatsapp",
      "Sin respuesta tras dos intentos; se marca como perdido.",
      "2026-11-19T11:30:00Z", "vendedor1"),
+    ("pablo.reyes@correo.com", "whatsapp",
+     "Primer contacto: se confirmó el lote de 20 libras y la modalidad aérea.",
+     "2026-11-29T10:30:00Z", "vendedor2"),
+    ("daniela.nunez@correo.com", "correo",
+     "Se envió cotización mensual para maquillaje; espera aprobación.",
+     "2026-11-27T11:15:00Z", "vendedor2"),
+    ("henry.cruz@correo.com", "llamada",
+     "Aceptó la cotización marítima y coordinó el pago en sucursal.",
+     "2026-11-21T15:40:00Z", "vendedor2"),
+    ("yadira.pineda@correo.com", "whatsapp",
+     "Comparó con otra empresa y decidió no continuar.",
+     "2026-11-16T10:20:00Z", "vendedor2"),
 ]
 
 
@@ -166,7 +215,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--reset-passwords",
             action="store_true",
-            help="Restablece la contraseña de admin y vendedor1 a las credenciales de demo.",
+            help="Restablece la contraseña de admin, vendedor1 y vendedor2 a las credenciales de demo.",
         )
 
     @transaction.atomic
@@ -249,7 +298,7 @@ class Command(BaseCommand):
                     mensaje=mensaje,
                     fuente=fuente,
                     estado=estado,
-                    asignado_a=usuarios[asignado],
+                    asignado_a=usuarios[asignado] if asignado else None,
                 )
                 # creado_en/actualizado_en son automáticos; update() evita auto_now
                 # y conserva las fechas históricas para que las métricas se vean reales.
