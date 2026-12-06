@@ -374,6 +374,11 @@ class PermisosPorRolTests(CrmApiTestCase):
             404,
         )
 
+    def test_el_404_responde_en_espanol(self):
+        resp = self.client.get(f"/api/leads/{self.ajeno.pk}/")
+        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.data["detail"], "No encontramos este recurso o no tienes acceso a él.")
+
     def test_vendedor_no_cambia_estado_de_lead_sin_responsable_403(self):
         resp = self.client.patch(
             f"/api/leads/{self.sin_dueno.pk}/estado/", {"estado": "contactado"}, format="json"
