@@ -134,6 +134,7 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "crm.exceptions.manejador_de_errores",
     # El formulario público de la landing se limita por IP para evitar spam.
     "DEFAULT_THROTTLE_RATES": {"lead_publico": "60/hour", "rastreo": "240/hour"},
 }
