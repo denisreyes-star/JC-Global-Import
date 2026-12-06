@@ -89,6 +89,7 @@ export function PaquetesPage() {
   };
 
   const cambiarEstado = async (p: Paquete, nuevo: PaqueteEstado) => {
+    setRegistrado("");
     setAvisoEstado("");
     setErrorEstado("");
     try {

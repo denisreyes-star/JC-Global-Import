@@ -1451,3 +1451,7 @@ html {
   border-radius: 8px;
   background: var(--blue-50);
 }
+
+.paquete-form-card .card-title {
+  margin: 0 0 1rem;
+}
