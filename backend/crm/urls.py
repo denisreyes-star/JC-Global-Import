@@ -6,6 +6,7 @@ from .views import (
     LeadEstadoView,
     LeadInteraccionListCreateView,
     LeadListCreateView,
+    LeadPublicoCreateView,
     LeadRetrieveUpdateView,
     health_check,
     metricas,
@@ -16,6 +17,7 @@ urlpatterns = [
     path("auth/token/", CustomTokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("leads/", LeadListCreateView.as_view(), name="lead_list_create"),
+    path("leads/publico/", LeadPublicoCreateView.as_view(), name="lead_publico"),
     path("leads/<int:pk>/", LeadRetrieveUpdateView.as_view(), name="lead_detail_update"),
     path("leads/<int:pk>/estado/", LeadEstadoView.as_view(), name="lead_estado"),
     path(

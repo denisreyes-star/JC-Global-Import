@@ -36,13 +36,19 @@ export function BrandMark({ onDark = false, size = 38 }: MarkProps) {
   );
 }
 
-export function Brand({ onDark = true }: { onDark?: boolean }) {
+export function Brand({
+  onDark = true,
+  sub = "CRM comercial",
+}: {
+  onDark?: boolean;
+  sub?: string;
+}) {
   return (
     <>
       <BrandMark onDark={onDark} />
       <span className="brand-text">
         <span className="brand-name">JC Global Import</span>
-        <span className="brand-sub">CRM comercial</span>
+        <span className="brand-sub">{sub}</span>
       </span>
     </>
   );

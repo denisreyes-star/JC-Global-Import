@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
 import { FUENTE_LABEL } from "../labels";
@@ -36,10 +36,12 @@ export function LeadsListPage() {
   }, [q, estado, fuente]);
 
   const formatDate = (iso: string) =>
-    new Date(iso).toLocaleDateString("es-NI", {
+    new Date(iso).toLocaleString("es-NI", {
       day: "2-digit",
       month: "short",
       year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
     });
 
   return (

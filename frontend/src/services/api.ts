@@ -1,4 +1,4 @@
-﻿import { INITIAL_INTERACCIONES, INITIAL_LEADS } from "../data/mockData";
+import { INITIAL_INTERACCIONES, INITIAL_LEADS } from "../data/mockData";
 import {
   AuthResponse,
   Interaccion,
@@ -47,7 +47,8 @@ function saveMockInteracciones(items: Interaccion[]): void {
 
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem(TOKEN_KEY);
-  const isAuthRoute = path.startsWith("/auth/");
+  // Rutas sin sesión: el login y el formulario público de la landing.
+  const isAuthRoute = path.startsWith("/auth/") || path.startsWith("/leads/publico/");
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string> | undefined),
@@ -138,6 +139,45 @@ export const api = {
     return res;
   },
 
+  isAdmin(): boolean {
+    return this.getCurrentUser()?.rol === "Administrador";
+  },
+
+  /** Formulario público de la landing: no requiere sesión (RN-04: entra como Landing/Nuevo). */
+  async submitPublicLead(data: LeadFormData): Promise<{ detail: string }> {
+    const mensaje = "Recibimos tu solicitud. Te contactaremos pronto.";
+    if (USE_MOCKS) {
+      const leads = loadMockLeads();
+      const nextId = leads.length > 0 ? Math.max(...leads.map((l) => l.id)) + 1 : 1;
+      const now = new Date().toISOString();
+      leads.unshift({
+        id: nextId,
+        nombre: data.nombre,
+        correo: data.correo,
+        telefono: data.telefono,
+        interes: data.interes,
+        mensaje: data.mensaje,
+        fuente: "landing",
+        estado: "nuevo",
+        asignado_a: null,
+        creado_en: now,
+        actualizado_en: now,
+      });
+      saveMockLeads(leads);
+      return { detail: mensaje };
+    }
+    return apiRequest<{ detail: string }>("/leads/publico/", {
+      method: "POST",
+      body: JSON.stringify({
+        nombre: data.nombre,
+        correo: data.correo,
+        telefono: data.telefono,
+        interes: data.interes,
+        mensaje: data.mensaje,
+      }),
+    });
+  },
+
   async getLeads(filters?: { estado?: string; fuente?: string; q?: string }): Promise<Lead[]> {
     if (USE_MOCKS) {
       let leads = loadMockLeads();
@@ -225,6 +265,16 @@ export const api = {
       const leads = loadMockLeads();
       const idx = leads.findIndex((l) => l.id === id);
       if (idx === -1) throw new Error("Lead no encontrado.");
+      // RN-01: no se marca Ganado un lead sin seguimiento registrado.
+      if (
+        estado === "ganado" &&
+        leads[idx].estado !== "ganado" &&
+        !loadMockInteracciones().some((i) => i.lead === id)
+      ) {
+        throw new Error(
+          "No se puede marcar como Ganado un lead sin seguimiento. Registra al menos una interacción primero."
+        );
+      }
       const updated: Lead = {
         ...leads[idx],
         estado,
@@ -277,6 +327,7 @@ export const api = {
 
   async getMetricas(): Promise<Metricas> {
     if (USE_MOCKS) {
+      if (!this.isAdmin()) throw new Error("Solo el Administrador puede consultar las métricas.");
       const leads = loadMockLeads();
       const por_estado: Record<LeadEstado, number> = {
         nuevo: 0,

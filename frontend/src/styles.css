@@ -1013,3 +1013,241 @@ td strong {
     transition: none !important;
   }
 }
+
+/* ───────── Sitio público (landing) ───────── */
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 1.25rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.btn-lg {
+  min-height: 48px;
+  padding: 0.7rem 1.5rem;
+  font-size: 1rem;
+}
+
+.landing {
+  min-height: 100vh;
+  background: var(--paper);
+}
+
+.landing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem clamp(1rem, 5vw, 4.5rem);
+  background: var(--ink);
+}
+
+.landing-header .brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0;
+  color: #ffffff;
+}
+
+.landing-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.9rem, 2.2vw, 1.8rem);
+}
+
+.landing-nav a {
+  color: #d3e0f2;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.landing-nav a:hover {
+  color: #ffffff;
+}
+
+.landing-nav .landing-login {
+  padding: 0.45rem 0.9rem;
+  border: 1.5px solid #4d6f9c;
+  border-radius: 9px;
+  color: #ffffff;
+}
+
+.landing-nav .landing-login:hover {
+  border-color: #ffffff;
+}
+
+.landing-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 2rem;
+  padding: clamp(2.5rem, 6vw, 5rem) clamp(1rem, 5vw, 4.5rem);
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.landing-hero h1 {
+  max-width: 14ch;
+  margin-bottom: 1rem;
+  color: #ffffff;
+  font-size: clamp(2.2rem, 5vw, 3.8rem);
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.landing-hero p {
+  max-width: 46ch;
+  margin-bottom: 1.75rem;
+  color: #c3d3e8;
+  font-size: 1.08rem;
+}
+
+.landing-section {
+  padding: clamp(2.25rem, 5vw, 4rem) clamp(1rem, 5vw, 4.5rem);
+}
+
+.landing-section h2 {
+  margin-bottom: 1.5rem;
+  font-size: clamp(1.5rem, 3vw, 2.1rem);
+  font-weight: 700;
+}
+
+.landing-alt {
+  background: var(--blue-50);
+}
+
+.landing-services {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.landing-service {
+  padding: 1.25rem 1.35rem;
+  border-left: 4px solid var(--orange);
+  background: #ffffff;
+  border-radius: 4px 12px 12px 4px;
+}
+
+.landing-service h3,
+.landing-steps h3 {
+  margin-bottom: 0.4rem;
+  font-size: 1.1rem;
+}
+
+.landing-service p,
+.landing-steps p {
+  color: var(--muted);
+}
+
+.landing-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+  list-style: none;
+  counter-reset: paso;
+}
+
+.landing-steps li {
+  position: relative;
+  padding-top: 3rem;
+  counter-increment: paso;
+}
+
+.landing-steps li::before {
+  content: counter(paso);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--orange);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.landing-contact {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  align-items: start;
+}
+
+.landing-contact-intro p {
+  max-width: 42ch;
+  color: var(--muted);
+}
+
+.landing-form-card .form-grid {
+  margin-bottom: 1.25rem;
+}
+
+.landing-success {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.landing-success h3 {
+  color: var(--success);
+  font-size: 1.3rem;
+}
+
+.landing-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1.5rem clamp(1rem, 5vw, 4.5rem);
+  background: var(--ink);
+  color: #b7c8e0;
+  font-size: 0.9rem;
+}
+
+.landing-footer a {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .landing-hero,
+  .landing-contact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing-services,
+  .landing-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing-header {
+    flex-wrap: wrap;
+  }
+
+  .landing-nav {
+    flex-wrap: wrap;
+    gap: 0.6rem 1.1rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .landing-form-card .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
