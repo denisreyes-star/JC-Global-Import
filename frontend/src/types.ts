@@ -1,6 +1,8 @@
 ﻿export type LeadEstado = "nuevo" | "contactado" | "cotizado" | "ganado" | "perdido";
 export type LeadFuente = "landing" | "instagram" | "facebook" | "whatsapp" | "referido" | "otro";
-export type InteraccionTipo = "llamada" | "whatsapp" | "correo" | "reunion";
+export type InteraccionTipo = "llamada" | "whatsapp" | "correo" | "reunion" | "cambio_estado";
+/** Canales que el usuario puede registrar a mano ("cambio_estado" lo crea el sistema). */
+export type CanalManual = Exclude<InteraccionTipo, "cambio_estado">;
 
 export interface UserInfo {
   id: number;
@@ -46,8 +48,16 @@ export interface Interaccion {
   registrado_por: string;
 }
 
+export interface Usuario {
+  id: number;
+  username: string;
+  rol: string;
+}
+
 export interface Metricas {
   total_leads: number;
+  leads_ganados?: number;
+  leads_en_negociacion?: number;
   por_estado: Record<LeadEstado, number>;
   por_fuente: Record<LeadFuente, number>;
   tasa_conversion: number;

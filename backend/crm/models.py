@@ -39,6 +39,16 @@ class Lead(models.Model):
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
 
+    # Pipeline de ventas (RN-11): desde cada estado, a cuáles puede pasar un lead.
+    # Ganado y Perdido son estados finales: no admiten más cambios.
+    TRANSICIONES = {
+        "nuevo": ["contactado", "perdido"],
+        "contactado": ["cotizado", "perdido"],
+        "cotizado": ["ganado", "perdido"],
+        "ganado": [],
+        "perdido": [],
+    }
+
     class Meta:
         ordering = ["-creado_en"]
 
@@ -52,6 +62,7 @@ class Interaccion(models.Model):
         ("whatsapp", "WhatsApp"),
         ("correo", "Correo"),
         ("reunion", "Reunion"),
+        ("cambio_estado", "Cambio de estado"),
     ]
 
     lead = models.ForeignKey(

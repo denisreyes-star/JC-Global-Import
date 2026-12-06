@@ -101,12 +101,10 @@ export function Layout({ children }: Props) {
             <IconBox />
             Paquetes
           </Link>
-          {api.isAdmin() && (
-            <Link to="/metricas" className={isActive("/metricas")} onClick={closeMenu}>
-              <IconChart />
-              Métricas
-            </Link>
-          )}
+          <Link to="/metricas" className={isActive("/metricas")} onClick={closeMenu}>
+            <IconChart />
+            Métricas
+          </Link>
         </nav>
 
         <div className="side-user">

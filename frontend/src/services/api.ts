@@ -1,8 +1,8 @@
 import { INITIAL_INTERACCIONES, INITIAL_LEADS } from "../data/mockData";
 import {
   AuthResponse,
+  CanalManual,
   Interaccion,
-  InteraccionTipo,
   Lead,
   LeadEstado,
   LeadFormData,
@@ -13,7 +13,9 @@ import {
   PaqueteFormData,
   Rastreo,
   UserInfo,
+  Usuario,
 } from "../types";
+import { ESTADO_LABEL, TRANSICIONES } from "../labels";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
@@ -52,6 +54,38 @@ function saveMockInteracciones(items: Interaccion[]): void {
   localStorage.setItem(INTERACCIONES_KEY, JSON.stringify(items));
 }
 
+/** Error de la API con el código HTTP y, en un 400, el mensaje de cada campo. */
+export class ApiError extends Error {
+  status: number;
+  fieldErrors: Record<string, string>;
+  /** true cuando no hubo respuesta del servidor (caído, sin internet o CORS). */
+  network: boolean;
+
+  constructor(message: string, status = 0, fieldErrors: Record<string, string> = {}, network = false) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+    this.network = network;
+  }
+}
+
+/** true si conviene ofrecer «Reintentar» (servidor caído o error 5xx). */
+export function esErrorReintentable(err: unknown): boolean {
+  return err instanceof ApiError && (err.network || err.status >= 500);
+}
+
+function extraerCampos(data: unknown): Record<string, string> {
+  const campos: Record<string, string> = {};
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    for (const [campo, valor] of Object.entries(data as Record<string, unknown>)) {
+      if (campo === "detail") continue;
+      campos[campo] = [valor].flat().join(" ");
+    }
+  }
+  return campos;
+}
+
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem(TOKEN_KEY);
   // Rutas sin sesión: el login y el formulario público de la landing.
@@ -68,8 +102,11 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   try {
     response = await fetch(`${API_URL}${path}`, { ...options, headers });
   } catch {
-    throw new Error(
-      "No se pudo conectar con el servidor. Verifica que el backend esté en línea."
+    throw new ApiError(
+      "No se pudo conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.",
+      0,
+      {},
+      true
     );
   }
 
@@ -78,18 +115,32 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     window.location.assign("/login");
-    throw new Error("Tu sesión expiró. Inicia sesión de nuevo.");
+    throw new ApiError("Tu sesión expiró. Inicia sesión de nuevo.", 401);
   }
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    const message =
-      errorData.detail ||
-      Object.values(errorData).flat().join(" ") ||
-      `Error HTTP ${response.status}`;
-    throw new Error(message);
+    const campos = response.status === 400 ? extraerCampos(errorData) : {};
+    let message: string =
+      errorData.detail || Object.values(campos).join(" ") || `Error HTTP ${response.status}`;
+    if (response.status === 403) {
+      message = errorData.detail || "No tienes permiso para realizar esta acción.";
+    } else if (response.status === 404) {
+      message = "No encontramos este recurso o no tienes acceso a él.";
+    } else if (response.status >= 500) {
+      message = "El servidor tuvo un problema. Inténtalo de nuevo en unos minutos.";
+    }
+    throw new ApiError(message, response.status, campos);
   }
   return (await response.json()) as T;
+}
+
+/** Mock: RN-05, el Vendedor ve sus leads y los que no tienen responsable. */
+function visiblesMock(leads: Lead[]): Lead[] {
+  const raw = localStorage.getItem(USER_KEY);
+  const user = raw ? (JSON.parse(raw) as UserInfo) : null;
+  if (!user || user.rol === "Administrador") return leads;
+  return leads.filter((l) => !l.asignado_a || l.asignado_a === user.username);
 }
 
 export const api = {
@@ -117,6 +168,10 @@ export const api = {
         vendedor1: {
           pass: "Vendedor123!",
           user: { id: 2, username: "vendedor1", rol: "Vendedor" },
+        },
+        vendedor2: {
+          pass: "Vendedor123!",
+          user: { id: 3, username: "vendedor2", rol: "Vendedor" },
         },
         admin: {
           pass: "Admin123!",
@@ -187,7 +242,7 @@ export const api = {
 
   async getLeads(filters?: { estado?: string; fuente?: string; q?: string }): Promise<Lead[]> {
     if (USE_MOCKS) {
-      let leads = loadMockLeads();
+      let leads = visiblesMock(loadMockLeads());
       if (filters?.estado) {
         leads = leads.filter((l) => l.estado === filters.estado);
       }
@@ -216,8 +271,8 @@ export const api = {
 
   async getLeadById(id: number): Promise<Lead> {
     if (USE_MOCKS) {
-      const lead = loadMockLeads().find((l) => l.id === id);
-      if (!lead) throw new Error("Lead no encontrado.");
+      const lead = visiblesMock(loadMockLeads()).find((l) => l.id === id);
+      if (!lead) throw new ApiError("No encontramos este recurso o no tienes acceso a él.", 404);
       return lead;
     }
     return apiRequest<Lead>(`/leads/${id}/`);
@@ -271,30 +326,84 @@ export const api = {
     if (USE_MOCKS) {
       const leads = loadMockLeads();
       const idx = leads.findIndex((l) => l.id === id);
-      if (idx === -1) throw new Error("Lead no encontrado.");
-      // RN-01: no se marca Ganado un lead sin seguimiento registrado.
-      if (
-        estado === "ganado" &&
-        leads[idx].estado !== "ganado" &&
-        !loadMockInteracciones().some((i) => i.lead === id)
-      ) {
-        throw new Error(
-          "No se puede marcar como Ganado un lead sin seguimiento. Registra al menos una interacción primero."
+      if (idx === -1) throw new ApiError("No encontramos este recurso o no tienes acceso a él.", 404);
+      const actual = leads[idx].estado;
+      // RN-11: solo las transiciones válidas del pipeline.
+      if (!TRANSICIONES[actual].includes(estado)) {
+        const permitidos = TRANSICIONES[actual].map((e) => ESTADO_LABEL[e]).join(", ");
+        throw new ApiError(
+          `Transición no permitida: de ${ESTADO_LABEL[actual]} a ${ESTADO_LABEL[estado]}. ` +
+            (permitidos
+              ? `Desde ${ESTADO_LABEL[actual]} solo puede pasar a: ${permitidos}.`
+              : `Un lead ${ESTADO_LABEL[actual]} es un estado final y ya no admite cambios.`),
+          400,
+          { estado: "Transición no permitida." }
         );
       }
-      const updated: Lead = {
-        ...leads[idx],
-        estado,
-        actualizado_en: new Date().toISOString(),
-      };
+      // RN-01: no se marca Ganado un lead sin seguimiento manual registrado.
+      if (
+        estado === "ganado" &&
+        !loadMockInteracciones().some((i) => i.lead === id && i.tipo !== "cambio_estado")
+      ) {
+        throw new ApiError(
+          "No se puede marcar como Ganado un lead sin seguimiento. Registra al menos una interacción primero.",
+          400,
+          { estado: "Sin seguimiento." }
+        );
+      }
+      const ahora = new Date().toISOString();
+      const updated: Lead = { ...leads[idx], estado, actualizado_en: ahora };
       leads[idx] = updated;
       saveMockLeads(leads);
+      // RN-12: cada cambio de estado deja una interacción automática.
+      const lista = loadMockInteracciones();
+      lista.unshift({
+        id: lista.length > 0 ? Math.max(...lista.map((i) => i.id)) + 1 : 1,
+        lead: id,
+        tipo: "cambio_estado",
+        nota: `Estado cambiado de ${ESTADO_LABEL[actual]} a ${ESTADO_LABEL[estado]}.`,
+        fecha: ahora,
+        registrado_por: this.getCurrentUser()?.username || "vendedor1",
+      });
+      saveMockInteracciones(lista);
       return updated;
     }
     return apiRequest<Lead>(`/leads/${id}/estado/`, {
       method: "PATCH",
       body: JSON.stringify({ estado }),
     });
+  },
+
+  /** RN-07: asigna (o libera con null) un lead. El Vendedor solo puede asignarse uno sin responsable. */
+  async asignarLead(id: number, username: string | null): Promise<Lead> {
+    if (USE_MOCKS) {
+      const leads = loadMockLeads();
+      const idx = leads.findIndex((l) => l.id === id);
+      if (idx === -1) throw new ApiError("No encontramos este recurso o no tienes acceso a él.", 404);
+      const yo = this.getCurrentUser();
+      if (!this.isAdmin() && !(leads[idx].asignado_a === null && username === yo?.username)) {
+        throw new ApiError("Solo el Administrador puede asignar o reasignar leads a otros usuarios.", 403);
+      }
+      leads[idx] = { ...leads[idx], asignado_a: username, actualizado_en: new Date().toISOString() };
+      saveMockLeads(leads);
+      return leads[idx];
+    }
+    return apiRequest<Lead>(`/leads/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify({ asignado_a: username }),
+    });
+  },
+
+  /** Usuarios asignables a un lead (solo Administrador). */
+  async getUsuarios(): Promise<Usuario[]> {
+    if (USE_MOCKS) {
+      return [
+        { id: 1, username: "admin", rol: "Administrador" },
+        { id: 2, username: "vendedor1", rol: "Vendedor" },
+        { id: 3, username: "vendedor2", rol: "Vendedor" },
+      ];
+    }
+    return apiRequest<Usuario[]>("/usuarios/");
   },
 
   async getInteracciones(leadId: number): Promise<Interaccion[]> {
@@ -308,7 +417,7 @@ export const api = {
 
   async createInteraccion(
     leadId: number,
-    payload: { tipo: InteraccionTipo; nota: string; fecha: string }
+    payload: { tipo: CanalManual; nota: string; fecha: string }
   ): Promise<Interaccion> {
     if (USE_MOCKS) {
       const list = loadMockInteracciones();
@@ -363,8 +472,11 @@ export const api = {
 
   async getMetricas(): Promise<Metricas> {
     if (USE_MOCKS) {
-      if (!this.isAdmin()) throw new Error("Solo el Administrador puede consultar las métricas.");
-      const leads = loadMockLeads();
+      // RN-08: el Vendedor ve solo sus leads; el Administrador, todo el negocio.
+      const yo = this.getCurrentUser();
+      const leads = this.isAdmin()
+        ? loadMockLeads()
+        : loadMockLeads().filter((l) => l.asignado_a === yo?.username);
       const por_estado: Record<LeadEstado, number> = {
         nuevo: 0,
         contactado: 0,

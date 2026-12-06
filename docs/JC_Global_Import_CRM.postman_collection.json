@@ -1,11 +1,29 @@
 {
   "info": {
-    "name": "JC Global Import CRM - Semana 4",
+    "name": "JC Global Import CRM - Semana 5",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base_url", "value": "http://localhost:8000" },
-    { "key": "token", "value": "" }
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "token_admin",
+      "value": ""
+    },
+    {
+      "key": "lead_id",
+      "value": ""
+    },
+    {
+      "key": "lead_ajeno_id",
+      "value": ""
+    }
   ],
   "item": [
     {
@@ -26,7 +44,12 @@
       ],
       "request": {
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "body": {
           "mode": "raw",
           "raw": "{\"username\": \"vendedor1\", \"password\": \"Vendedor123!\"}"
@@ -49,7 +72,12 @@
       ],
       "request": {
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "body": {
           "mode": "raw",
           "raw": "{\"username\": \"vendedor1\", \"password\": \"ClaveIncorrecta\"}"
@@ -86,7 +114,8 @@
             "exec": [
               "pm.test('Status es 201', function () { pm.response.to.have.status(201); });",
               "var json = pm.response.json();",
-              "pm.test('Estado inicial es nuevo', function () { pm.expect(json.estado).to.eql('nuevo'); });"
+              "pm.test('Estado inicial es nuevo', function () { pm.expect(json.estado).to.eql('nuevo'); });",
+              "pm.collectionVariables.set('lead_id', json.id);"
             ]
           }
         }
@@ -94,8 +123,14 @@
       "request": {
         "method": "POST",
         "header": [
-          { "key": "Content-Type", "value": "application/json" },
-          { "key": "Authorization", "value": "Bearer {{token}}" }
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
         ],
         "body": {
           "mode": "raw",
@@ -122,8 +157,14 @@
       "request": {
         "method": "POST",
         "header": [
-          { "key": "Content-Type", "value": "application/json" },
-          { "key": "Authorization", "value": "Bearer {{token}}" }
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
         ],
         "body": {
           "mode": "raw",
@@ -150,9 +191,255 @@
       "request": {
         "method": "GET",
         "header": [
-          { "key": "Authorization", "value": "Bearer {{token}}" }
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
         ],
         "url": "{{base_url}}/api/leads/?estado=nuevo"
+      }
+    },
+    {
+      "name": "CP-07 Iniciar sesion como Administrador",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 200', function () { pm.response.to.have.status(200); });",
+              "var json = pm.response.json();",
+              "pm.test('El rol devuelto es Administrador', function () { pm.expect(json.user.rol).to.eql('Administrador'); });",
+              "pm.collectionVariables.set('token_admin', json.access);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/token/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"admin\", \"password\": \"Admin123!\"}"
+        }
+      }
+    },
+    {
+      "name": "CP-08 Administrador registra lead asignado a vendedor2",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 201', function () { pm.response.to.have.status(201); });",
+              "var json = pm.response.json();",
+              "pm.test('Queda asignado a vendedor2 y en estado nuevo', function () { pm.expect(json.asignado_a).to.eql('vendedor2'); pm.expect(json.estado).to.eql('nuevo'); });",
+              "pm.collectionVariables.set('lead_ajeno_id', json.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_admin}}"
+          }
+        ],
+        "url": "{{base_url}}/api/leads/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"nombre\": \"Prueba Postman Ajeno\", \"correo\": \"prueba.ajeno@correo.com\", \"telefono\": \"88000001\", \"interes\": \"Casillero aereo\", \"fuente\": \"referido\", \"asignado_a\": \"vendedor2\"}"
+        }
+      }
+    },
+    {
+      "name": "CP-09 Vendedor no puede ver el lead de otro vendedor",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 404 (lead no visible para este rol)', function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{base_url}}/api/leads/{{lead_ajeno_id}}/"
+      }
+    },
+    {
+      "name": "CP-10 Vendedor no puede asignar leads a otro usuario",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 403', function () { pm.response.to.have.status(403); });",
+              "pm.test('Mensaje claro de permiso', function () { pm.expect(pm.response.json().detail).to.include('Administrador'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{base_url}}/api/leads/{{lead_id}}/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"asignado_a\": \"vendedor2\"}"
+        }
+      }
+    },
+    {
+      "name": "CP-11 Cambio de estado valido Nuevo a Contactado",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('El estado ahora es contactado', function () { pm.expect(pm.response.json().estado).to.eql('contactado'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{base_url}}/api/leads/{{lead_id}}/estado/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"estado\": \"contactado\"}"
+        }
+      }
+    },
+    {
+      "name": "CP-12 Transicion invalida Contactado a Ganado",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 400', function () { pm.response.to.have.status(400); });",
+              "var json = pm.response.json();",
+              "pm.test('Explica que la transicion no esta permitida', function () { pm.expect(json.estado[0]).to.include('Transición no permitida'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{base_url}}/api/leads/{{lead_id}}/estado/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"estado\": \"ganado\"}"
+        }
+      }
+    },
+    {
+      "name": "CP-13 El cambio de estado quedo en el historial",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 200', function () { pm.response.to.have.status(200); });",
+              "var json = pm.response.json();",
+              "pm.test('Hay una interaccion automatica de tipo cambio_estado', function () { pm.expect(json.some(function(i) { return i.tipo === 'cambio_estado'; })).to.be.true; });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{base_url}}/api/leads/{{lead_id}}/interacciones/"
+      }
+    },
+    {
+      "name": "CP-14 Metricas del Administrador con tasa de conversion",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status es 200', function () { pm.response.to.have.status(200); });",
+              "var m = pm.response.json();",
+              "pm.test('Incluye total, por_estado, por_fuente y tasa_conversion', function () { pm.expect(m).to.have.all.keys('total_leads','leads_ganados','leads_en_negociacion','tasa_conversion','por_estado','por_fuente'); });",
+              "pm.test('tasa_conversion = ganados / total x 100', function () { var esperada = m.total_leads ? Math.round(m.por_estado.ganado / m.total_leads * 1000) / 10 : 0; pm.expect(m.tasa_conversion).to.eql(esperada); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token_admin}}"
+          }
+        ],
+        "url": "{{base_url}}/api/metricas/"
       }
     }
   ]

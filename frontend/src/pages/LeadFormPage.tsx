@@ -1,6 +1,7 @@
 ﻿import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api } from "../services/api";
+import { AvisoError } from "../components/AvisoError";
+import { ApiError, api, esErrorReintentable } from "../services/api";
 import { LeadFormData, LeadFuente } from "../types";
 
 const EMPTY_FORM: LeadFormData = {
@@ -21,6 +22,7 @@ export function LeadFormPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof LeadFormData, string>>>({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [reintentable, setReintentable] = useState(false);
 
   useEffect(() => {
     if (isEdit && id) {
@@ -36,7 +38,9 @@ export function LeadFormPage() {
             fuente: lead.fuente,
           });
         })
-        .catch(() => setSubmitError("No se pudo cargar el lead solicitado."));
+        .catch((err) =>
+          setSubmitError(err instanceof Error ? err.message : "No se pudo cargar el lead solicitado.")
+        );
     }
   }, [id, isEdit]);
 
@@ -58,7 +62,11 @@ export function LeadFormPage() {
     e.preventDefault();
     setSubmitError("");
     if (!validate()) return;
+    await doSubmit();
+  };
 
+  const doSubmit = async () => {
+    setSubmitError("");
     setSaving(true);
     try {
       if (isEdit && id) {
@@ -69,7 +77,21 @@ export function LeadFormPage() {
         navigate(`/leads/${created.id}`);
       }
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Error al guardar el lead.");
+      // 400: el mensaje de cada campo se muestra junto a su campo.
+      if (err instanceof ApiError && err.status === 400 && Object.keys(err.fieldErrors).length > 0) {
+        const delServidor: Partial<Record<keyof LeadFormData, string>> = {};
+        const generales: string[] = [];
+        for (const [campo, mensaje] of Object.entries(err.fieldErrors)) {
+          if (campo in EMPTY_FORM) delServidor[campo as keyof LeadFormData] = mensaje;
+          else generales.push(mensaje);
+        }
+        setErrors(delServidor);
+        setSubmitError(generales.join(" "));
+        setReintentable(false);
+      } else {
+        setSubmitError(err instanceof Error ? err.message : "Error al guardar el lead.");
+        setReintentable(esErrorReintentable(err));
+      }
     } finally {
       setSaving(false);
     }
@@ -92,7 +114,12 @@ export function LeadFormPage() {
       </div>
 
       <div className="card">
-        {submitError && <div className="alert-error">{submitError}</div>}
+        {submitError && (
+          <AvisoError
+            mensaje={submitError}
+            onReintentar={reintentable ? () => void doSubmit() : undefined}
+          />
+        )}
 
         <form onSubmit={handleSubmit} className="form-grid" noValidate>
           <div className="form-group">

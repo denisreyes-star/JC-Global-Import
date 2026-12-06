@@ -11,6 +11,7 @@ from .views import (
     PaqueteEstadoView,
     PaqueteListCreateView,
     RastreoView,
+    UsuarioListView,
     health_check,
     metricas,
 )
@@ -32,4 +33,5 @@ urlpatterns = [
     path("paquetes/<int:pk>/estado/", PaqueteEstadoView.as_view(), name="paquete_estado"),
     path("rastreo/<str:guia>/", RastreoView.as_view(), name="rastreo"),
     path("metricas/", metricas, name="metricas"),
+    path("usuarios/", UsuarioListView.as_view(), name="usuarios"),
 ]

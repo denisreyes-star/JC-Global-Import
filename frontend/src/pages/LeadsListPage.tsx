@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../services/api";
+import { AvisoError } from "../components/AvisoError";
+import { api, esErrorReintentable } from "../services/api";
 import { FUENTE_LABEL } from "../labels";
 import { Lead } from "../types";
 
@@ -11,6 +12,8 @@ export function LeadsListPage() {
   const [fuente, setFuente] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reintentable, setReintentable] = useState(false);
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -25,6 +28,7 @@ export function LeadsListPage() {
         if (active) {
           setLeads([]);
           setError(err instanceof Error ? err.message : "No se pudieron cargar los leads.");
+          setReintentable(esErrorReintentable(err));
         }
       })
       .finally(() => {
@@ -33,7 +37,7 @@ export function LeadsListPage() {
     return () => {
       active = false;
     };
-  }, [q, estado, fuente]);
+  }, [q, estado, fuente, intento]);
 
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleString("es-NI", {
@@ -97,9 +101,9 @@ export function LeadsListPage() {
         </div>
 
         {loading ? (
-          <p className="subtitle">Cargando leads...</p>
+          <p className="subtitle" role="status">Cargando leads...</p>
         ) : error ? (
-          <div className="alert-error">{error}</div>
+          <AvisoError mensaje={error} onReintentar={reintentable ? () => setIntento((n) => n + 1) : undefined} />
         ) : leads.length === 0 ? (
           <p className="subtitle">No se encontraron leads con los filtros aplicados.</p>
         ) : (
@@ -112,6 +116,7 @@ export function LeadsListPage() {
                     <th>Interés</th>
                     <th>Fuente</th>
                     <th>Estado</th>
+                    <th>Responsable</th>
                     <th>Fecha</th>
                     <th>Acciones</th>
                   </tr>
@@ -132,6 +137,7 @@ export function LeadsListPage() {
                       <td>
                         <span className={`badge badge-${lead.estado}`}>{lead.estado}</span>
                       </td>
+                      <td>{lead.asignado_a || <span className="subtitle">Sin asignar</span>}</td>
                       <td className="nowrap">{formatDate(lead.creado_en)}</td>
                       <td>
                         <div className="actions-cell">
