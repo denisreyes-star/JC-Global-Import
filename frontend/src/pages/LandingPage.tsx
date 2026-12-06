@@ -63,10 +63,10 @@ const SERVICIOS = [
 ];
 
 const PASOS = [
-  { titulo: "Compra en EE. UU.", texto: "Usa la dirección de tu casillero en Miami al pagar tu compra." },
-  { titulo: "Recibimos y pesamos", texto: "Registramos tu paquete en bodega con su peso en libras." },
-  { titulo: "Enviamos a León", texto: "Tu paquete viaja por aire o por mar hasta Nicaragua." },
-  { titulo: "Retira tu pedido", texto: "Te avisamos cuando llega y lo retiras en León." },
+  { titulo: "Obtén tu casillero", texto: "Te asignamos una dirección en Miami para tus compras en tiendas de EE. UU." },
+  { titulo: "Compra y recibimos", texto: "Tu paquete llega a nuestra bodega en EE. UU., donde lo registramos y pesamos." },
+  { titulo: "Viaja a Nicaragua", texto: "Tu envío sale por aire o por mar, pasa por aduana y llega a nuestra sucursal." },
+  { titulo: "Retíralo en León", texto: "Te avisamos cuando está listo y lo retiras en nuestra sucursal en León." },
 ];
 
 export function LandingPage() {
