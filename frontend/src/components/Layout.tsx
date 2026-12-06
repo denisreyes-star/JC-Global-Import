@@ -46,6 +46,15 @@ function IconChart() {
   );
 }
 
+function IconBox() {
+  return (
+    <svg {...iconProps}>
+      <path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" />
+      <path d="M3 8l9 5 9-5M12 13v8" />
+    </svg>
+  );
+}
+
 export function Layout({ children }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
@@ -87,6 +96,10 @@ export function Layout({ children }: Props) {
           <Link to="/leads/nuevo" className={isActive("/leads/nuevo")} onClick={closeMenu}>
             <IconPlus />
             Nuevo lead
+          </Link>
+          <Link to="/paquetes" className={isActive("/paquetes")} onClick={closeMenu}>
+            <IconBox />
+            Paquetes
           </Link>
           {api.isAdmin() && (
             <Link to="/metricas" className={isActive("/metricas")} onClick={closeMenu}>

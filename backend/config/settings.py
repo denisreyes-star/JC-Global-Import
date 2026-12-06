@@ -133,7 +133,7 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ),
     # El formulario público de la landing se limita por IP para evitar spam.
-    "DEFAULT_THROTTLE_RATES": {"lead_publico": "60/hour"},
+    "DEFAULT_THROTTLE_RATES": {"lead_publico": "60/hour", "rastreo": "240/hour"},
 }
 
 SIMPLE_JWT = {

@@ -8,6 +8,9 @@ from .views import (
     LeadListCreateView,
     LeadPublicoCreateView,
     LeadRetrieveUpdateView,
+    PaqueteEstadoView,
+    PaqueteListCreateView,
+    RastreoView,
     health_check,
     metricas,
 )
@@ -25,5 +28,8 @@ urlpatterns = [
         LeadInteraccionListCreateView.as_view(),
         name="lead_interacciones",
     ),
+    path("paquetes/", PaqueteListCreateView.as_view(), name="paquete_list_create"),
+    path("paquetes/<int:pk>/estado/", PaqueteEstadoView.as_view(), name="paquete_estado"),
+    path("rastreo/<str:guia>/", RastreoView.as_view(), name="rastreo"),
     path("metricas/", metricas, name="metricas"),
 ]

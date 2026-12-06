@@ -14,7 +14,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils.dateparse import parse_datetime
 
-from crm.models import Interaccion, Lead
+from crm.models import Interaccion, Lead, Paquete
 
 USUARIOS = [
     {
@@ -100,6 +100,16 @@ LEADS = [
 ]
 
 # (correo del lead, tipo, nota, fecha, registrado_por)
+# Paquetes de demostración con guía fija (cliente, descripción, peso lb, modalidad, estado).
+PAQUETES = [
+    ("JCG-100001", "Ana López", "Ropa de SHEIN (3 cajas)", "14.50", "aereo", "en_sucursal"),
+    ("JCG-100002", "Carlos Mendoza", "Repuestos de motor", "42.00", "maritimo", "aduana"),
+    ("JCG-100003", "Elena Vargas", "Artículos de papelería", "22.00", "maritimo", "en_transito"),
+    ("JCG-100004", "Diego Rivas", "Suplementos deportivos", "6.50", "aereo", "en_transito"),
+    ("JCG-100005", "Valeria Morales", "Cosméticos", "3.20", "aereo", "bodega_eeuu"),
+    ("JCG-100006", "Óscar Blanco", "Perfumes originales", "0.80", "aereo", "bodega_eeuu"),
+]
+
 INTERACCIONES = [
     ("ana.lopez@correo.com", "whatsapp",
      "Se envió tarifa aérea vigente ($6.50/lb) y pasos para abrir casillero.",
@@ -164,18 +174,43 @@ class Command(BaseCommand):
         if options["reset"]:
             total = Lead.objects.count()
             Lead.objects.all().delete()  # las interacciones se eliminan en cascada
-            self.stdout.write(self.style.WARNING(f"--reset: se eliminaron {total} leads y sus interacciones."))
+            total_paquetes = Paquete.objects.count()
+            Paquete.objects.all().delete()
+            self.stdout.write(
+                self.style.WARNING(
+                    f"--reset: se eliminaron {total} leads y sus interacciones, y {total_paquetes} paquetes."
+                )
+            )
 
         usuarios = self._cargar_usuarios(reset_passwords=options["reset_passwords"])
         leads_nuevos, leads = self._cargar_leads(usuarios)
         inter_nuevas = self._cargar_interacciones(leads, usuarios)
+        paquetes_nuevos = self._cargar_paquetes(usuarios)
 
         self.stdout.write(
             self.style.SUCCESS(
                 f"Listo. Leads nuevos: {leads_nuevos} (total en BD: {Lead.objects.count()}). "
-                f"Interacciones nuevas: {inter_nuevas} (total en BD: {Interaccion.objects.count()})."
+                f"Interacciones nuevas: {inter_nuevas} (total en BD: {Interaccion.objects.count()}). "
+                f"Paquetes nuevos: {paquetes_nuevos} (total en BD: {Paquete.objects.count()})."
             )
         )
+
+    def _cargar_paquetes(self, usuarios):
+        nuevos = 0
+        for guia, cliente, descripcion, peso, modalidad, estado in PAQUETES:
+            _, creado = Paquete.objects.get_or_create(
+                guia=guia,
+                defaults={
+                    "cliente_nombre": cliente,
+                    "descripcion": descripcion,
+                    "peso_lb": peso,
+                    "modalidad": modalidad,
+                    "estado": estado,
+                    "registrado_por": usuarios["vendedor1"],
+                },
+            )
+            nuevos += int(creado)
+        return nuevos
 
     def _cargar_usuarios(self, reset_passwords):
         usuarios = {}

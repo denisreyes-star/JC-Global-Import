@@ -52,3 +52,42 @@ export interface Metricas {
   por_fuente: Record<LeadFuente, number>;
   tasa_conversion: number;
 }
+
+export type PaqueteEstado = "bodega_eeuu" | "en_transito" | "aduana" | "en_sucursal";
+export type PaqueteModalidad = "aereo" | "maritimo";
+
+export interface Paquete {
+  id: number;
+  guia: string;
+  cliente_nombre: string;
+  cliente_correo: string;
+  descripcion: string;
+  peso_lb: string;
+  modalidad: PaqueteModalidad;
+  costo_usd: string;
+  estado: PaqueteEstado;
+  estado_display: string;
+  registrado_por: string | null;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface PaqueteFormData {
+  cliente_nombre: string;
+  cliente_correo: string;
+  descripcion: string;
+  peso_lb: string;
+  modalidad: PaqueteModalidad;
+}
+
+/** Respuesta pública de /rastreo/<guia>/: sin datos personales del cliente. */
+export interface Rastreo {
+  guia: string;
+  estado: PaqueteEstado;
+  estado_display: string;
+  modalidad: PaqueteModalidad;
+  modalidad_display: string;
+  peso_lb: string;
+  costo_usd: string;
+  actualizado_en: string;
+}

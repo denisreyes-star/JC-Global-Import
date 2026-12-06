@@ -3,6 +3,15 @@
 
 export type ModalidadId = "aereo" | "maritimo";
 
+// RN-03: estados logísticos oficiales de un paquete, en orden de recorrido (brief de Marketing).
+// Para cambiarlos, también deben cambiarse en backend/crm/models.py (Paquete.ESTADOS).
+export const ESTADOS_PAQUETE = [
+  { id: "bodega_eeuu", etiqueta: "Bodega EE. UU." },
+  { id: "en_transito", etiqueta: "En tránsito" },
+  { id: "aduana", etiqueta: "Aduana" },
+  { id: "en_sucursal", etiqueta: "En sucursal León" },
+] as const;
+
 export interface Modalidad {
   id: ModalidadId;
   etiqueta: string;

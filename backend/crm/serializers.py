@@ -2,7 +2,7 @@ from django.contrib.auth.models import User
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .models import Interaccion, Lead
+from .models import Interaccion, Lead, Paquete
 from .permissions import rol_de
 
 
@@ -132,3 +132,55 @@ class LeadPublicoSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         return Lead.objects.create(fuente="landing", estado="nuevo", **validated_data)
+
+
+class PaqueteSerializer(serializers.ModelSerializer):
+    """Panel del personal. La guía, el costo, el estado inicial y quién registra los fija el sistema."""
+
+    registrado_por = serializers.SlugRelatedField(slug_field="username", read_only=True)
+    estado_display = serializers.CharField(source="get_estado_display", read_only=True)
+
+    class Meta:
+        model = Paquete
+        fields = [
+            "id", "guia", "cliente_nombre", "cliente_correo", "descripcion", "peso_lb",
+            "modalidad", "costo_usd", "estado", "estado_display", "registrado_por",
+            "creado_en", "actualizado_en",
+        ]
+        read_only_fields = [
+            "id", "guia", "costo_usd", "estado", "registrado_por", "creado_en", "actualizado_en",
+        ]
+        extra_kwargs = {
+            "cliente_nombre": {"error_messages": {"blank": "Escribe el nombre del cliente.", "required": "Escribe el nombre del cliente."}},
+            "descripcion": {"error_messages": {"blank": "Describe el contenido del paquete.", "required": "Describe el contenido del paquete."}},
+            "peso_lb": {"error_messages": {"invalid": "Escribe un peso válido en libras.", "required": "Escribe el peso en libras."}},
+        }
+
+    def validate_peso_lb(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("El peso debe ser mayor a 0 libras.")
+        return value
+
+
+class PaqueteEstadoSerializer(serializers.Serializer):
+    estado = serializers.ChoiceField(
+        choices=Paquete.ESTADOS,
+        error_messages={
+            "required": "Indica el nuevo estado.",
+            "invalid_choice": "Elige un estado logístico válido.",
+        },
+    )
+
+
+class PaqueteRastreoSerializer(serializers.ModelSerializer):
+    """Consulta pública por guía: no incluye datos personales del cliente."""
+
+    estado_display = serializers.CharField(source="get_estado_display", read_only=True)
+    modalidad_display = serializers.CharField(source="get_modalidad_display", read_only=True)
+
+    class Meta:
+        model = Paquete
+        fields = [
+            "guia", "estado", "estado_display", "modalidad", "modalidad_display",
+            "peso_lb", "costo_usd", "actualizado_en",
+        ]

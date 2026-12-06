@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { BotonWhatsapp } from "../components/BotonWhatsapp";
 import { Brand } from "../components/Brand";
 import { Cotizador } from "../components/Cotizador";
+import { RastreoPaquete } from "../components/RastreoPaquete";
 import { RouteGraphic } from "../components/RouteGraphic";
 import { NEGOCIO } from "../config";
 import { formatUsd } from "../cotizador";
@@ -121,6 +122,7 @@ export function LandingPage() {
         <nav className="landing-nav" aria-label="Principal">
           <a href="#servicios">Servicios</a>
           <a href="#cotizador">Cotizador</a>
+          <a href="#rastreo">Rastreo</a>
           <a href="#como-funciona">Cómo funciona</a>
           <a href="#contacto">Contacto</a>
           <Link to="/login" className="landing-login">
@@ -170,6 +172,17 @@ export function LandingPage() {
             </p>
           </div>
           <Cotizador />
+        </section>
+
+        <section id="rastreo" className="landing-section landing-cotizador">
+          <div className="landing-contact-intro">
+            <h2>Rastrea tu paquete</h2>
+            <p>
+              Escribe tu número de guía y mira en qué punto del trayecto está: bodega en EE. UU.,
+              en tránsito, aduana o en nuestra sucursal en León.
+            </p>
+          </div>
+          <RastreoPaquete />
         </section>
 
         <section id="como-funciona" className="landing-section landing-alt">

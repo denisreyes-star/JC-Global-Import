@@ -2,7 +2,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -10,15 +10,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from .models import Interaccion, Lead
+from .models import Interaccion, Lead, Paquete
 from .serializers import (
     CustomTokenObtainPairSerializer,
     InteraccionSerializer,
     LeadEstadoSerializer,
     LeadPublicoSerializer,
     LeadSerializer,
+    PaqueteEstadoSerializer,
+    PaqueteRastreoSerializer,
+    PaqueteSerializer,
 )
-from .permissions import EsAdministrador
+from .permissions import ROL_ADMINISTRADOR, EsAdministrador, rol_de
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
@@ -176,3 +179,72 @@ def metricas(request):
             "por_fuente": por_fuente,
         }
     )
+
+
+class PaqueteListCreateView(generics.ListCreateAPIView):
+    """GET/POST /api/paquetes/ — panel del personal (HU-06): registrar y listar paquetes."""
+
+    serializer_class = PaqueteSerializer
+
+    def get_queryset(self):
+        qs = Paquete.objects.select_related("registrado_por")
+        estado = self.request.query_params.get("estado")
+        texto = self.request.query_params.get("q")
+        if estado:
+            qs = qs.filter(estado=estado)
+        if texto:
+            qs = qs.filter(
+                Q(guia__icontains=texto)
+                | Q(cliente_nombre__icontains=texto)
+                | Q(descripcion__icontains=texto)
+            )
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(registrado_por=self.request.user)
+
+
+class PaqueteEstadoView(APIView):
+    """PATCH /api/paquetes/<id>/estado/ — actualizar el trayecto del paquete (HU-07).
+
+    RN-03: solo existen los 4 estados oficiales. RN-07: el personal solo avanza el
+    estado; únicamente el Administrador puede retroceder uno (corrección de errores).
+    """
+
+    def patch(self, request, pk):
+        paquete = get_object_or_404(Paquete, pk=pk)
+        serializer = PaqueteEstadoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        nuevo = serializer.validated_data["estado"]
+
+        retrocede = Paquete.ORDEN_ESTADOS.index(nuevo) < Paquete.ORDEN_ESTADOS.index(paquete.estado)
+        if retrocede and rol_de(request.user) != ROL_ADMINISTRADOR:
+            raise ValidationError(
+                {
+                    "estado": [
+                        "Un paquete no puede retroceder de estado. "
+                        "Solo el Administrador puede corregirlo."
+                    ]
+                }
+            )
+
+        paquete.estado = nuevo
+        paquete.save(update_fields=["estado", "actualizado_en"])
+        return Response(PaqueteSerializer(paquete).data)
+
+
+class RastreoView(generics.RetrieveAPIView):
+    """GET /api/rastreo/<guia>/ — consulta pública del estado de un paquete (HU-05)."""
+
+    serializer_class = PaqueteRastreoSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "rastreo"
+
+    def get_object(self):
+        guia = self.kwargs["guia"].strip().upper()
+        try:
+            return Paquete.objects.get(guia=guia)
+        except Paquete.DoesNotExist:
+            raise NotFound("No encontramos un paquete con esa guía. Revisa el número e inténtalo de nuevo.")
