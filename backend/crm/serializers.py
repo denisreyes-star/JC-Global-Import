@@ -3,17 +3,16 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import Interaccion, Lead
+from .permissions import rol_de
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
         data = super().validate(attrs)
-        grupo = self.user.groups.first()
-        rol = grupo.name if grupo else ("Administrador" if self.user.is_superuser else "Vendedor")
         data["user"] = {
             "id": self.user.id,
             "username": self.user.username,
-            "rol": rol,
+            "rol": rol_de(self.user),
         }
         return data
 
@@ -77,3 +76,59 @@ class InteraccionSerializer(serializers.ModelSerializer):
         fields = ["id", "lead", "tipo", "nota", "fecha", "registrado_por"]
         # `lead` viene de la URL y `registrado_por` del usuario autenticado.
         read_only_fields = ["id", "lead", "registrado_por"]
+
+
+class LeadPublicoSerializer(serializers.ModelSerializer):
+    """Formulario público de la landing (RN-04): siempre entra como fuente Landing,
+    estado Nuevo y sin vendedor asignado; el visitante no puede cambiar esos campos."""
+
+    nombre = serializers.CharField(
+        max_length=120,
+        error_messages={
+            "required": "Escribe tu nombre.",
+            "blank": "Escribe tu nombre.",
+            "max_length": "El nombre no puede superar 120 caracteres.",
+        },
+    )
+    correo = serializers.EmailField(
+        max_length=150,
+        error_messages={
+            "required": "Escribe tu correo.",
+            "blank": "Escribe tu correo.",
+            "invalid": "Escribe un correo válido, por ejemplo nombre@correo.com.",
+        },
+    )
+    telefono = serializers.CharField(
+        max_length=30,
+        error_messages={
+            "required": "Escribe tu teléfono.",
+            "blank": "Escribe tu teléfono.",
+        },
+    )
+    interes = serializers.CharField(
+        max_length=200,
+        error_messages={
+            "required": "Cuéntanos qué quieres importar.",
+            "blank": "Cuéntanos qué quieres importar.",
+        },
+    )
+    mensaje = serializers.CharField(
+        required=False, allow_blank=True, max_length=1000, default=""
+    )
+
+    class Meta:
+        model = Lead
+        fields = ["nombre", "correo", "telefono", "interes", "mensaje"]
+
+    def validate_telefono(self, value):
+        digitos = [c for c in value if c.isdigit()]
+        if not 8 <= len(digitos) <= 15 or any(
+            not (c.isdigit() or c in " +-()") for c in value
+        ):
+            raise serializers.ValidationError(
+                "Escribe un teléfono válido de 8 a 15 dígitos."
+            )
+        return value
+
+    def create(self, validated_data):
+        return Lead.objects.create(fuente="landing", estado="nuevo", **validated_data)

@@ -1,9 +1,10 @@
-﻿import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { LeadDetailPage } from "./pages/LeadDetailPage";
 import { LeadFormPage } from "./pages/LeadFormPage";
 import { LeadsListPage } from "./pages/LeadsListPage";
+import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MetricsPage } from "./pages/MetricsPage";
 
@@ -11,6 +12,7 @@ export function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route
           path="/leads"
@@ -55,14 +57,14 @@ export function App() {
         <Route
           path="/metricas"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute soloAdmin>
               <Layout>
                 <MetricsPage />
               </Layout>
             </ProtectedRoute>
           }
         />
-        <Route path="*" element={<Navigate to="/leads" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

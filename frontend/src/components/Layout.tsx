@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../services/api";
 import { Brand } from "./Brand";
@@ -55,7 +55,7 @@ export function Layout({ children }: Props) {
 
   const handleLogout = () => {
     api.logout();
-    navigate("/login");
+    navigate("/");
   };
 
   const isActive = (path: string) =>
@@ -88,10 +88,12 @@ export function Layout({ children }: Props) {
             <IconPlus />
             Nuevo lead
           </Link>
-          <Link to="/metricas" className={isActive("/metricas")} onClick={closeMenu}>
-            <IconChart />
-            Métricas
-          </Link>
+          {api.isAdmin() && (
+            <Link to="/metricas" className={isActive("/metricas")} onClick={closeMenu}>
+              <IconChart />
+              Métricas
+            </Link>
+          )}
         </nav>
 
         <div className="side-user">

@@ -1,12 +1,23 @@
 import os
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+def _lista_env(nombre, por_defecto=None):
+    """Lee una lista separada por comas desde una variable de entorno."""
+    crudo = os.environ.get(nombre, "")
+    valores = [v.strip() for v in crudo.split(",") if v.strip()]
+    return valores or (por_defecto or [])
+
+
+# En desarrollo (docker compose) estos valores tienen un respaldo cómodo.
+# En producción se definen por variables de entorno (ver render.yaml).
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-secret-key")
 DEBUG = os.environ.get("DJANGO_DEBUG", "True") == "True"
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = _lista_env("DJANGO_ALLOWED_HOSTS", ["*"])
+CSRF_TRUSTED_ORIGINS = _lista_env("CSRF_TRUSTED_ORIGINS")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -30,6 +41,15 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# WhiteNoise sirve los archivos estáticos del panel /admin/ en producción.
+# Es opcional: si el paquete no está instalado (entorno local antiguo) se omite.
+try:
+    import whitenoise  # noqa: F401
+
+    MIDDLEWARE.insert(2, "whitenoise.middleware.WhiteNoiseMiddleware")
+except ImportError:
+    pass
 
 ROOT_URLCONF = "config.urls"
 
@@ -62,6 +82,22 @@ DATABASES = {
     }
 }
 
+# Producción: una sola variable DATABASE_URL (p. ej. la cadena de conexión de Supabase)
+# reemplaza a las variables POSTGRES_* y exige conexión cifrada.
+_database_url = os.environ.get("DATABASE_URL")
+if _database_url:
+    _u = urlparse(_database_url)
+    DATABASES["default"] = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": unquote(_u.path.lstrip("/")) or "postgres",
+        "USER": unquote(_u.username or ""),
+        "PASSWORD": unquote(_u.password or ""),
+        "HOST": _u.hostname,
+        "PORT": _u.port or 5432,
+        "OPTIONS": {"sslmode": os.environ.get("POSTGRES_SSLMODE", "require")},
+        "DISABLE_SERVER_SIDE_CURSORS": True,
+    }
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -75,9 +111,19 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-CORS_ALLOW_ALL_ORIGINS = True
+# CORS: en producción se restringe a los orígenes de CORS_ALLOWED_ORIGINS
+# (p. ej. https://jc-global-import.vercel.app); sin la variable queda abierto (desarrollo).
+CORS_ALLOWED_ORIGINS = _lista_env("CORS_ALLOWED_ORIGINS")
+CORS_ALLOW_ALL_ORIGINS = not CORS_ALLOWED_ORIGINS
+
+if not DEBUG:
+    # Render termina el HTTPS en su proxy y reenvía el protocolo en esta cabecera.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -86,6 +132,8 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    # El formulario público de la landing se limita por IP para evitar spam.
+    "DEFAULT_THROTTLE_RATES": {"lead_publico": "60/hour"},
 }
 
 SIMPLE_JWT = {
