@@ -1144,7 +1144,7 @@ td strong {
 
 .landing-steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.5rem;
   list-style: none;
   counter-reset: paso;
@@ -1221,9 +1221,12 @@ td strong {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .landing-services,
-  .landing-steps {
+  .landing-services {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .landing-header {
@@ -1249,5 +1252,147 @@ html {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+}
+
+/* ───────── Cotizador, tarifas y WhatsApp (HU-08, HU-09, HU-11) ───────── */
+
+.landing-cotizador {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  align-items: start;
+}
+
+.landing-precio {
+  margin-top: 0.6rem;
+  color: var(--ink);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.cotizador {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.cotizador-modalidades {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cotizador-modalidades legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-weight: 700;
+}
+
+.chip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-height: 44px;
+  padding: 0.7rem 0.9rem;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.chip input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chip span {
+  font-weight: 700;
+}
+
+.chip small {
+  color: var(--muted);
+}
+
+.chip-on {
+  border-color: var(--blue);
+  background: var(--blue-50);
+}
+
+.chip:focus-within {
+  outline: 3px solid var(--orange);
+  outline-offset: 2px;
+}
+
+.cotizador-resultado {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+  min-height: 7.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.cotizador-total {
+  color: var(--ink);
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.cotizador-detalle {
+  font-weight: 600;
+}
+
+.cotizador-ayuda {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.cotizador-resultado .btn {
+  margin-top: 0.6rem;
+}
+
+.whatsapp-fab {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #25d366;
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgba(10, 42, 82, 0.3);
+}
+
+.whatsapp-fab:hover {
+  background: #1fbd5a;
+}
+
+.whatsapp-fab:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 860px) {
+  .landing-cotizador {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .landing-steps {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

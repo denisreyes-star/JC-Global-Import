@@ -1,7 +1,11 @@
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
+import { BotonWhatsapp } from "../components/BotonWhatsapp";
 import { Brand } from "../components/Brand";
+import { Cotizador } from "../components/Cotizador";
 import { RouteGraphic } from "../components/RouteGraphic";
+import { NEGOCIO } from "../config";
+import { formatUsd } from "../cotizador";
 import { api } from "../services/api";
 import { LeadFormData } from "../types";
 
@@ -35,25 +39,31 @@ function validar(form: LeadFormData): Errors {
   return errors;
 }
 
+const tarifa = (id: string) => NEGOCIO.modalidades.find((m) => m.id === id)!.usdPorLibra;
+
 const SERVICIOS = [
   {
     titulo: "Casillero en Miami",
     texto: "Compra en tiendas de Estados Unidos y recibe todo en una dirección en Miami.",
+    precio: "",
   },
   {
     titulo: "Envío aéreo",
     texto: "Para paquetes pequeños y compras que quieres tener pronto en León.",
+    precio: `${formatUsd(tarifa("aereo"))} por libra`,
   },
   {
     titulo: "Carga marítima",
     texto: "Para volúmenes grandes, repuestos y mercadería de tu negocio.",
+    precio: `${formatUsd(tarifa("maritimo"))} por libra`,
   },
 ];
 
 const PASOS = [
-  { titulo: "Cuéntanos qué quieres traer", texto: "Llena el formulario con tu pedido." },
-  { titulo: "Recibe tu cotización", texto: "Te escribimos con el costo y las opciones de envío." },
-  { titulo: "Retira tu pedido en León", texto: "Seguimos tu envío hasta que llega a tus manos." },
+  { titulo: "Compra en EE. UU.", texto: "Usa la dirección de tu casillero en Miami al pagar tu compra." },
+  { titulo: "Recibimos y pesamos", texto: "Registramos tu paquete en bodega con su peso en libras." },
+  { titulo: "Enviamos a León", texto: "Tu paquete viaja por aire o por mar hasta Nicaragua." },
+  { titulo: "Retira tu pedido", texto: "Te avisamos cuando llega y lo retiras en León." },
 ];
 
 export function LandingPage() {
@@ -107,6 +117,7 @@ export function LandingPage() {
         </a>
         <nav className="landing-nav" aria-label="Principal">
           <a href="#servicios">Servicios</a>
+          <a href="#cotizador">Cotizador</a>
           <a href="#como-funciona">Cómo funciona</a>
           <a href="#contacto">Contacto</a>
           <Link to="/login" className="landing-login">
@@ -137,9 +148,21 @@ export function LandingPage() {
               <article key={s.titulo} className="landing-service">
                 <h3>{s.titulo}</h3>
                 <p>{s.texto}</p>
+                {s.precio && <p className="landing-precio">{s.precio}</p>}
               </article>
             ))}
           </div>
+        </section>
+
+        <section id="cotizador" className="landing-section landing-cotizador">
+          <div className="landing-contact-intro">
+            <h2>Calcula el costo de tu envío</h2>
+            <p>
+              Escribe el peso de tu paquete en libras y elige aéreo o marítimo. El costo se
+              actualiza al instante. El peso mínimo para cotizar es {NEGOCIO.pesoMinimoLb} lb.
+            </p>
+          </div>
+          <Cotizador />
         </section>
 
         <section id="como-funciona" className="landing-section landing-alt">
@@ -250,9 +273,14 @@ export function LandingPage() {
       </main>
 
       <footer className="landing-footer">
-        <span>JC Global Import · León, Nicaragua</span>
+        <span>
+          JC Global Import · {NEGOCIO.ubicacion.ciudad}
+          {NEGOCIO.ubicacion.direccion && ` · ${NEGOCIO.ubicacion.direccion}`}
+          {NEGOCIO.ubicacion.horario && ` · ${NEGOCIO.ubicacion.horario}`}
+        </span>
         <Link to="/login">Acceso al equipo</Link>
       </footer>
+      <BotonWhatsapp />
     </div>
   );
 }

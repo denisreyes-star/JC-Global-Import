@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { BotonWhatsapp } from "../components/BotonWhatsapp";
 import { Brand } from "../components/Brand";
 import { RouteGraphic } from "../components/RouteGraphic";
 import { api } from "../services/api";
@@ -103,6 +104,7 @@ export function LoginPage() {
           </div>
         </div>
       </section>
+      <BotonWhatsapp />
     </div>
   );
 }
