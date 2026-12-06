@@ -1417,3 +1417,41 @@ html {
   font-size: 0.95rem;
   font-weight: 600;
 }
+
+/* ───────── Rastreo y paquetes (HU-05, HU-06, HU-07) ───────── */
+
+.rastreo {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.rastreo-form {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+}
+
+.rastreo-resultado {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.rastreo-estado {
+  font-size: 1.1rem;
+}
+
+.paquete-form-card {
+  margin-bottom: 1.25rem;
+}
+
+.paquete-costo {
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: var(--blue-50);
+}
+
+.paquete-form-card .card-title {
+  margin: 0 0 1rem;
+}

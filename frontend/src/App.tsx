@@ -4,6 +4,7 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { LeadDetailPage } from "./pages/LeadDetailPage";
 import { LeadFormPage } from "./pages/LeadFormPage";
 import { LeadsListPage } from "./pages/LeadsListPage";
+import { PaquetesPage } from "./pages/PaquetesPage";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MetricsPage } from "./pages/MetricsPage";
@@ -50,6 +51,16 @@ export function App() {
             <ProtectedRoute>
               <Layout>
                 <LeadFormPage />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/paquetes"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <PaquetesPage />
               </Layout>
             </ProtectedRoute>
           }

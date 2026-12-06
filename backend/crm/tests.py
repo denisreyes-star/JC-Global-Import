@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Interaccion, Lead
+from .models import Interaccion, Lead, Paquete
 
 
 class CrmApiTestCase(APITestCase):
@@ -392,3 +392,147 @@ class LeadPublicoTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data[0]["correo"], "marta.gomez@example.com")
         self.assertEqual(resp.data[0]["fuente"], "landing")
+
+
+class PaqueteTests(CrmApiTestCase):
+    url = "/api/paquetes/"
+    payload = {
+        "cliente_nombre": "Ana López",
+        "cliente_correo": "ana@example.com",
+        "descripcion": "Ropa de SHEIN",
+        "peso_lb": "12.5",
+        "modalidad": "aereo",
+    }
+
+    def crear(self, **extra):
+        return self.client.post(self.url, {**self.payload, **extra}, format="json")
+
+    def test_requiere_autenticacion(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(self.url).status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 401)
+
+    def test_registra_paquete_con_guia_costo_y_estado_inicial(self):
+        resp = self.crear()
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertRegex(resp.data["guia"], r"^JCG-\d{6}$")
+        self.assertEqual(resp.data["costo_usd"], "87.50")  # 12.5 lb × $7.00
+        self.assertEqual(resp.data["estado"], "bodega_eeuu")
+        self.assertEqual(resp.data["registrado_por"], "vendedor1")
+
+    def test_costo_maritimo(self):
+        resp = self.crear(modalidad="maritimo")
+        self.assertEqual(resp.data["costo_usd"], "37.50")  # 12.5 lb × $3.00
+
+    def test_rn04_peso_menor_a_1_lb_se_cobra_como_1_lb(self):
+        resp = self.crear(peso_lb="0.5")
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp.data["costo_usd"], "7.00")
+        self.assertEqual(resp.data["peso_lb"], "0.50")
+
+    def test_peso_cero_o_negativo_devuelve_400(self):
+        for malo in ("0", "-2"):
+            resp = self.crear(peso_lb=malo)
+            self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, malo)
+            self.assertIn("peso_lb", resp.data)
+
+    def test_campos_obligatorios(self):
+        resp = self.client.post(self.url, {}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        for campo in ("cliente_nombre", "descripcion", "peso_lb", "modalidad"):
+            self.assertIn(campo, resp.data)
+
+    def test_el_personal_no_puede_fijar_estado_ni_costo_al_crear(self):
+        resp = self.crear(estado="aduana", costo_usd="1.00", guia="JCG-000001")
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp.data["estado"], "bodega_eeuu")
+        self.assertEqual(resp.data["costo_usd"], "87.50")
+        self.assertNotEqual(resp.data["guia"], "JCG-000001")
+
+    def test_listado_filtra_por_estado_y_texto(self):
+        a = self.crear().data
+        self.crear(cliente_nombre="Carlos Mendoza", descripcion="Repuestos")
+        self.client.patch(f"/api/paquetes/{a['id']}/estado/", {"estado": "aduana"}, format="json")
+        self.assertEqual(len(self.client.get(self.url).data), 2)
+        self.assertEqual(len(self.client.get(self.url, {"estado": "aduana"}).data), 1)
+        self.assertEqual(len(self.client.get(self.url, {"q": "carlos"}).data), 1)
+        self.assertEqual(len(self.client.get(self.url, {"q": a["guia"]}).data), 1)
+
+    def test_avanza_estado(self):
+        pid = self.crear().data["id"]
+        resp = self.client.patch(f"/api/paquetes/{pid}/estado/", {"estado": "en_transito"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["estado"], "en_transito")
+        self.assertEqual(Paquete.objects.get(pk=pid).estado, "en_transito")
+
+    def test_estado_invalido_devuelve_400(self):
+        pid = self.crear().data["id"]
+        resp = self.client.patch(f"/api/paquetes/{pid}/estado/", {"estado": "volando"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("estado", resp.data)
+
+    def test_rn07_el_personal_no_puede_retroceder_un_estado(self):
+        pid = self.crear().data["id"]
+        self.client.patch(f"/api/paquetes/{pid}/estado/", {"estado": "aduana"}, format="json")
+        resp = self.client.patch(f"/api/paquetes/{pid}/estado/", {"estado": "bodega_eeuu"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Paquete.objects.get(pk=pid).estado, "aduana")
+
+    def test_rn07_el_administrador_si_puede_retroceder(self):
+        pid = self.crear().data["id"]
+        self.client.patch(f"/api/paquetes/{pid}/estado/", {"estado": "aduana"}, format="json")
+        self.client.force_authenticate(self.admin)
+        resp = self.client.patch(f"/api/paquetes/{pid}/estado/", {"estado": "bodega_eeuu"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["estado"], "bodega_eeuu")
+
+    def test_paquete_inexistente_devuelve_404(self):
+        resp = self.client.patch("/api/paquetes/99999/estado/", {"estado": "aduana"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class RastreoTests(APITestCase):
+    def setUp(self):
+        self.paquete = Paquete.objects.create(
+            guia="JCG-100001",
+            cliente_nombre="Ana López",
+            cliente_correo="ana@example.com",
+            descripcion="Ropa de SHEIN",
+            peso_lb="12.5",
+            modalidad="aereo",
+            estado="aduana",
+        )
+
+    def test_consulta_publica_sin_sesion(self):
+        resp = self.client.get("/api/rastreo/JCG-100001/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["estado"], "aduana")
+        self.assertEqual(resp.data["estado_display"], "Aduana")
+        self.assertEqual(resp.data["costo_usd"], "87.50")
+        self.assertEqual(resp.data["peso_lb"], "12.50")
+
+    def test_no_expone_datos_personales(self):
+        resp = self.client.get("/api/rastreo/JCG-100001/")
+        for campo in ("cliente_nombre", "cliente_correo", "descripcion", "registrado_por"):
+            self.assertNotIn(campo, resp.data)
+
+    def test_acepta_minusculas_y_espacios(self):
+        self.assertEqual(self.client.get("/api/rastreo/jcg-100001/").status_code, 200)
+
+    def test_guia_inexistente_devuelve_404_con_mensaje(self):
+        resp = self.client.get("/api/rastreo/JCG-999999/")
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertIn("No encontramos", resp.data["detail"])
+
+    def test_token_vencido_no_bloquea_la_consulta(self):
+        resp = self.client.get("/api/rastreo/JCG-100001/", HTTP_AUTHORIZATION="Bearer token-invalido")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+
+class PaqueteSeedTests(APITestCase):
+    def test_semilla_carga_paquetes_y_es_idempotente(self):
+        call_command("seed_demo", stdout=StringIO())
+        call_command("seed_demo", stdout=StringIO())
+        self.assertEqual(Paquete.objects.count(), 6)
+        self.assertEqual(Paquete.objects.get(guia="JCG-100006").costo_usd, 7)  # 0.8 lb → mínimo 1 lb
+        self.assertEqual(Paquete.objects.filter(estado="aduana").count(), 1)

@@ -8,11 +8,18 @@ import {
   LeadFormData,
   LeadFuente,
   Metricas,
+  Paquete,
+  PaqueteEstado,
+  PaqueteFormData,
+  Rastreo,
   UserInfo,
 } from "../types";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
+
+const MENSAJE_SIN_BACKEND =
+  "Esta función necesita el backend real. Configura VITE_USE_MOCKS=false y levanta el API.";
 
 const TOKEN_KEY = "jc_crm_token";
 const USER_KEY = "jc_crm_user";
@@ -48,7 +55,7 @@ function saveMockInteracciones(items: Interaccion[]): void {
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem(TOKEN_KEY);
   // Rutas sin sesión: el login y el formulario público de la landing.
-  const isAuthRoute = path.startsWith("/auth/") || path.startsWith("/leads/publico/");
+  const isAuthRoute = path.startsWith("/auth/") || path.startsWith("/leads/publico/") || path.startsWith("/rastreo/");
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string> | undefined),
@@ -322,6 +329,35 @@ export const api = {
     return apiRequest<Interaccion>(`/leads/${leadId}/interacciones/`, {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  },
+
+  // ----- Paquetes y rastreo (HU-05, HU-06, HU-07): requieren el backend real -----
+
+  async rastrear(guia: string): Promise<Rastreo> {
+    if (USE_MOCKS) throw new Error(MENSAJE_SIN_BACKEND);
+    return apiRequest<Rastreo>(`/rastreo/${encodeURIComponent(guia.trim())}/`);
+  },
+
+  async getPaquetes(filters: { q?: string; estado?: string } = {}): Promise<Paquete[]> {
+    if (USE_MOCKS) throw new Error(MENSAJE_SIN_BACKEND);
+    const params = new URLSearchParams();
+    if (filters.q) params.set("q", filters.q);
+    if (filters.estado) params.set("estado", filters.estado);
+    const query = params.toString();
+    return apiRequest<Paquete[]>(`/paquetes/${query ? `?${query}` : ""}`);
+  },
+
+  async createPaquete(data: PaqueteFormData): Promise<Paquete> {
+    if (USE_MOCKS) throw new Error(MENSAJE_SIN_BACKEND);
+    return apiRequest<Paquete>("/paquetes/", { method: "POST", body: JSON.stringify(data) });
+  },
+
+  async updatePaqueteEstado(id: number, estado: PaqueteEstado): Promise<Paquete> {
+    if (USE_MOCKS) throw new Error(MENSAJE_SIN_BACKEND);
+    return apiRequest<Paquete>(`/paquetes/${id}/estado/`, {
+      method: "PATCH",
+      body: JSON.stringify({ estado }),
     });
   },
 
