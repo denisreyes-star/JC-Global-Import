@@ -206,8 +206,8 @@ code {
 
 .menu-toggle {
   display: none;
-  min-height: 40px;
-  padding: 0.4rem 0.85rem;
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
   border: 1.5px solid rgba(255, 255, 255, 0.4);
   border-radius: 9px;
   background: transparent;
@@ -266,7 +266,7 @@ code {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0.55rem 1.05rem;
   border: 1.5px solid transparent;
   border-radius: 9px;
@@ -308,7 +308,7 @@ code {
 }
 
 .btn-on-dark {
-  min-height: 38px;
+  min-height: 44px;
   background: transparent;
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.3);
@@ -325,7 +325,7 @@ code {
 }
 
 .btn-sm {
-  min-height: 34px;
+  min-height: 44px;
   padding: 0.3rem 0.8rem;
   font-size: 0.85rem;
 }
@@ -336,7 +336,7 @@ input,
 select,
 textarea {
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0.55rem 0.8rem;
   border: 1.5px solid var(--line-strong);
   border-radius: 9px;
