@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ConsentimientoAnalytics } from "./components/ConsentimientoAnalytics";
 import { Layout } from "./components/Layout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { LeadDetailPage } from "./pages/LeadDetailPage";
@@ -12,6 +13,7 @@ import { MetricsPage } from "./pages/MetricsPage";
 export function App() {
   return (
     <BrowserRouter>
+      <ConsentimientoAnalytics />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
